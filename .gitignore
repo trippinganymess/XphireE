@@ -1,0 +1,14 @@
+node_modules/
+.next/
+apps/web/next-env.d.ts
+.pi/performance-tracker/
+dist/
+build/
+coverage/
+.env
+.env.local
+data/
+playwright-report/
+test-results/
+*.tsbuildinfo
+.DS_Store

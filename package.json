@@ -1,0 +1,31 @@
+{
+  "name": "opportunity-os",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.24.0",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @opportunity-os/web dev",
+    "build": "pnpm -r --if-present build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "pnpm -r --if-present lint",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "pnpm --filter @opportunity-os/web test:e2e",
+    "db:generate": "pnpm --filter @opportunity-os/db db:generate",
+    "db:migrate": "pnpm --filter @opportunity-os/db db:migrate",
+    "db:seed": "pnpm --filter @opportunity-os/db db:seed"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@types/node": "^25.0.0",
+    "eslint": "^9.39.0",
+    "msw": "^2.12.7",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.57.0",
+    "vitest": "^4.1.0"
+  }
+}
