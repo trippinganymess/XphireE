@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createDb, createPool, type Database } from "@opportunity-os/db";
 import { companies, opportunities, workspaces } from "@opportunity-os/db/schema";
 import { eq, inArray } from "drizzle-orm";
@@ -80,6 +80,88 @@ describe.skipIf(!databaseUrl)("opportunity imports against PostgreSQL (OPPORTUNI
     await expect(importOpportunities(actor, { kind: "url", url, domain: "other.test" })).rejects.toThrow(/different employer/);
   });
 
+  it("keeps identical Jobvite external IDs separate for each employer", async () => {
+    const acmeUrl = "https://jobs.jobvite.com/acme/job/42";
+    const otherUrl = "https://jobs.jobvite.com/other/job/42";
+    await expect(importOpportunities(actor, { kind: "url", url: acmeUrl })).rejects.toThrow(/employer/);
+    await expect(importOpportunities(actor, csv("title,url,external_id", `Engineer,${acmeUrl},42`)))
+      .rejects.toThrow(/employer/);
+    expect(await importOpportunities(actor, csv("title,domain,url,external_id",
+      `Engineer,acme.test,${acmeUrl},42`, `Designer,other.test,${otherUrl},42`)))
+      .toEqual({ ...created, created: 2 });
+    expect(await importOpportunities(actor, csv("title,domain,external_id", "Lead Engineer,acme.test,42"))).toEqual(updated);
+    expect(await importOpportunities(actor, { kind: "url", url: otherUrl, domain: "other.test" })).toEqual(unchanged);
+    await expect(importOpportunities(actor, { kind: "url", url: acmeUrl, domain: "other.test" }))
+      .rejects.toThrow(/different employer/);
+    const result = await listOpportunities(actor);
+    expect(result).toHaveLength(2);
+    expect(result).toEqual(expect.arrayContaining([
+      expect.objectContaining({ title: "Lead Engineer", companyName: "acme.test", canonicalUrl: acmeUrl }),
+      expect.objectContaining({ title: "Designer", companyName: "other.test", canonicalUrl: otherUrl })
+    ]));
+  });
+
+  it.each([
+    { base: "https://job-boards.greenhouse.io/acme", referral: "gh_src", taggedFirst: true },
+    { base: "https://jobs.eu.lever.co/acme", referral: "lever-source", taggedFirst: false }
+  ])("reconciles tagged and plain URLs on $base", async ({ base, referral, taggedFirst }) => {
+    const plain = `${base}?jobId=42#/details/42`;
+    const tagged = `${base}?${referral}=first&jobId=42#/details/42`;
+    const [firstUrl, replayUrl] = taggedFirst ? [tagged, plain] : [plain, tagged];
+    const domain = "acme.test";
+    expect(await importOpportunities(actor, { kind: "url", url: firstUrl, domain, title: "Engineer" })).toEqual(created);
+    expect(await importOpportunities(actor, { kind: "url", url: replayUrl, domain })).toEqual(unchanged);
+    expect(await listOpportunities(actor)).toMatchObject([{ canonicalUrl: plain, title: "Engineer" }]);
+  });
+
+  it.each([
+    { base: "https://job-boards.greenhouse.io/acme", referral: "%67h_SRC" },
+    { base: "https://jobs.eu.lever.co/acme", referral: "lever-source" }
+  ])("updates a uniquely matching legacy tagged URL on $base", async ({ base, referral }) => {
+    const { workspaceId } = actor;
+    const companyId = randomUUID();
+    const canonicalDomain = "acme.test";
+    const url = `${base}?jobId=42#/details/42`;
+    const legacyUrl = `${base}?${referral}=old&jobId=42#/details/42`;
+    const storedUrls = [legacyUrl.replace("jobId=42", "jobId=43"), legacyUrl.replace("details/42", "details/43"), legacyUrl];
+    await db.insert(companies).values({ workspaceId, id: companyId, canonicalDomain, name: "Acme" });
+    await db.insert(opportunities).values(storedUrls.map((canonicalUrl) => ({
+      workspaceId, companyId, canonicalUrl, title: "Legacy posting", type: "consulting" as const,
+      source: "csv_import", location: "Remote", rawDescription: "Legacy fixture",
+      dedupeKey: createHash("sha256").update(`${canonicalDomain}|${canonicalUrl}`).digest("hex")
+    })));
+    const before = await rows();
+    const existing = before.find((row) => row.canonicalUrl === legacyUrl);
+    const replay = { kind: "url" as const, url, domain: canonicalDomain };
+    expect(await importOpportunities(actor, replay)).toEqual(updated);
+    expect(await importOpportunities(actor, replay)).toEqual(unchanged);
+    const after = await rows();
+    expect(after).toHaveLength(3);
+    expect(after.find((row) => row.id === existing?.id)).toMatchObject({
+      canonicalUrl: url, title: "Legacy posting", location: "Remote", rawDescription: "Legacy fixture", type: "consulting",
+      dedupeKey: createHash("sha256").update(`${canonicalDomain}|${url}`).digest("hex")
+    });
+    expect(after.filter((row) => row.id !== existing?.id)).toEqual(expect.arrayContaining(before.filter((row) => row.id !== existing?.id)));
+  });
+
+  it.each([
+    { duplicate: "a plain URL", query: "" },
+    { duplicate: "a second tagged URL", query: "?gh_src=other" }
+  ])("rejects a legacy tagged URL that also matches $duplicate", async ({ query }) => {
+    const { workspaceId } = actor;
+    const companyId = randomUUID();
+    const canonicalDomain = "acme.test";
+    const url = "https://job-boards.greenhouse.io/acme/jobs/42";
+    await db.insert(companies).values({ workspaceId, id: companyId, canonicalDomain, name: "Acme" });
+    await db.insert(opportunities).values([`${url}?gh_src=old`, `${url}${query}`].map((canonicalUrl) => ({
+      workspaceId, companyId, canonicalUrl, title: "Engineer", type: "job" as const, source: "manual_url",
+      dedupeKey: createHash("sha256").update(`${canonicalDomain}|${canonicalUrl}`).digest("hex")
+    })));
+    const before = await rows();
+    await expect(importOpportunities(actor, { kind: "url", url, domain: canonicalDomain })).rejects.toThrow(/multiple postings/);
+    expect(await rows()).toEqual(before);
+  });
+
   it("resolves seeded external-ID rows by URL and historical keys by the stored external ID", async () => {
     const canonicalDomain = "seed.example";
     const companyId = randomUUID();
@@ -109,12 +191,61 @@ describe.skipIf(!databaseUrl)("opportunity imports against PostgreSQL (OPPORTUNI
     await expect(importOpportunities(actor, { kind: "url", url, domain: "other.test" })).rejects.toThrow(/different employer/);
   });
 
-  it("moves only the matching legacy shared-host posting to its supplied employer", async () => {
+  it("promotes an inferred careers host to its employer parent on the same posting URL", async () => {
+    const url = "https://careers.acme.test/view?jobId=42#/details/42";
+    const inferred = { kind: "url" as const, url, company: "Acme" };
+    expect(await importOpportunities(actor, inferred)).toEqual(created);
+    const [original] = await listOpportunities(actor);
+    for (const domain of ["other.test", "cme.test", "division.acme.test", "test"]) {
+      await expect(importOpportunities(actor, { kind: "url", url, domain })).rejects.toThrow(/different employer/);
+    }
+    expect(await listOpportunities(actor)).toEqual([original]);
+
+    const identified = csv("title,domain,url,external_id", `Engineer,acme.test,${url},42`);
+    const other = await newWorkspace();
+    expect(await importOpportunities(other, identified)).toEqual(created);
+    const otherOriginal = await listOpportunities(other);
+    expect(await importOpportunities(actor, identified)).toEqual(updated);
+    expect(await importOpportunities(actor, { kind: "url", url })).toEqual(unchanged);
+    expect(await importOpportunities(actor, csv("title,domain,external_id", "Engineer,acme.test,42"))).toEqual(unchanged);
+    expect(await listOpportunities(actor)).toMatchObject([{ id: original?.id, canonicalUrl: url, title: "Engineer", companyName: "Acme" }]);
+    expect(await listOpportunities(other)).toEqual(otherOriginal);
+  });
+
+  it("keeps a supplied parent employer domain when the same careers URL arrives later", async () => {
+    const url = "https://careers.acme.test/view?jobId=42#/details/42";
+    const identified = csv("title,domain,company,url,external_id,type,location", `Engineer,acme.test,Acme,${url},42,gig,Remote`);
+    expect(await importOpportunities(actor, identified)).toEqual(created);
+    const before = await rows();
+    expect(await importOpportunities(actor, { kind: "url", url })).toEqual(unchanged);
+    expect(await rows()).toEqual(before);
+    expect(await listOpportunities(actor)).toMatchObject([{ canonicalUrl: url, companyName: "Acme" }]);
+    await expect(importOpportunities(actor, { kind: "url", url, domain: "careers.acme.test" })).rejects.toThrow(/different employer/);
+  });
+
+  it("refuses to change an employer domain that differs from the posting host", async () => {
+    const url = "https://careers.acme.test/jobs/42";
+    expect(await importOpportunities(actor, { kind: "url", url, domain: "division.acme.test" })).toEqual(created);
+    await expect(importOpportunities(actor, csv("title,domain,url,external_id", `Engineer,acme.test,${url},42`)))
+      .rejects.toThrow(/different employer/);
+  });
+
+  it("rejects a parent promotion if the external ID already belongs to another posting", async () => {
+    const url = "https://careers.acme.test/jobs/42";
+    await importOpportunities(actor, { kind: "url", url });
+    await importOpportunities(actor, csv("title,domain,external_id", "Different role,acme.test,42"));
+    const before = await rows();
+    await expect(importOpportunities(actor, csv("title,domain,url,external_id", `Engineer,acme.test,${url},42`)))
+      .rejects.toThrow(/multiple postings/);
+    expect(await rows()).toEqual(before);
+  });
+
+  it.each([
+    { canonicalDomain: "jobs.lever.co", url: "https://jobs.lever.co/acme/1", other: "https://jobs.lever.co/other/2" },
+    { canonicalDomain: "jobs.jobvite.com", url: "https://jobs.jobvite.com/acme/job/1", other: "https://jobs.jobvite.com/other/job/2" }
+  ])("moves only the matching legacy posting on $canonicalDomain to its supplied employer", async ({ canonicalDomain, url, other }) => {
     const { workspaceId } = actor;
     const companyId = randomUUID();
-    const canonicalDomain = "jobs.lever.co";
-    const url = "https://jobs.lever.co/acme/1";
-    const other = "https://jobs.lever.co/other/2";
     await db.insert(companies).values({ workspaceId, id: companyId, canonicalDomain, name: canonicalDomain });
     await db.insert(opportunities).values([url, other].map((canonicalUrl) => ({
       workspaceId, companyId, canonicalUrl, title: "Engineer", type: "job" as const, source: "manual_url",

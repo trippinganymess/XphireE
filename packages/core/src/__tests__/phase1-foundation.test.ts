@@ -317,6 +317,42 @@ describe("manual imports", () => {
     expect(() => parseManualUrlImport({ url: "https://jobs.lever.co/acme/42", domain: "https://jobs.ashbyhq.com" })).toThrow(/employer/);
   });
 
+  it("requires an employer domain for Jobvite URL and CSV imports", () => {
+    const url = "https://jobs.jobvite.com/acme/job/42";
+    const domain = "acme.test";
+    expect(() => parseManualUrlImport({ url, company: "Acme" })).toThrow(/employer/);
+    expect(() => parseManualUrlImport({ url, domain: "https://www.jobvite.com" })).toThrow(/employer/);
+    expect(() => parseOpportunitiesCsv(`title,url,company\nEngineer,${url},Acme`)).toThrow(/employer/);
+    expect(() => parseOpportunitiesCsv("title,domain,external_id\nEngineer,jobs.jobvite.com,42")).toThrow(/employer/);
+    expect(parseManualUrlImport({ url, domain }).canonical_domain).toBe(domain);
+    expect(parseOpportunitiesCsv(`title,url,domain,external_id\nEngineer,${url},${domain},42`))
+      .toMatchObject([{ canonical_domain: domain, canonical_url: url, external_id: "42" }]);
+    for (const host of ["jobs.jobvite.com.acme.test", "jobs.notjobvite.com", "careers.acme.test"]) {
+      expect(parseManualUrlImport({ url: `https://${host}/jobs/42` }).canonical_domain).toBe(host);
+    }
+  });
+
+  it.each([
+    ["https://job-boards.eu.greenhouse.io/acme", "gh_jid", "gh_src", "%67H_SRC", "lever-source"],
+    ["https://jobs.eu.lever.co/acme", "posting", "lever-source", "Lever-Source", "gh_src"]
+  ])("strips only its own referral keys on %s", (base, postingKey, referralKey, encodedKey, otherReferralKey) => {
+    const domain = "acme.test";
+    const url = `${base}?${postingKey}=42&tag=A%20B%2B~&tag=two&${otherReferralKey}=kept#/details/42`;
+    const tagged = url.replace("&tag=two", `&amp;${encodedKey}=one&tag=two&${referralKey}=two`);
+    const plain = parseManualUrlImport({ url, domain });
+    expect(parseManualUrlImport({ url: tagged, domain })).toEqual(plain);
+    expect(parseOpportunitiesCsv(`title,domain,url\nEngineer,${domain},${tagged}`)).toMatchObject([
+      { canonical_url: url, dedupe_key: plain.dedupe_key }
+    ]);
+  });
+
+  it("keeps similarly named parameters on employer and lookalike hosts", () => {
+    for (const host of ["careers.acme.test", "greenhouse.io.acme.test", "jobs.notlever.co"]) {
+      const url = `https://${host}/view?gh_src=42&lever-source=43#jobId=42`;
+      expect(parseManualUrlImport({ url }).canonical_url).toBe(url);
+    }
+  });
+
   it("preserves the encoding, repeated parameters, and route of navigable posting links", () => {
     const url = "https://acme.test/view?jobId=A%20B%2B~&tag=one&tag=two#/details/42";
     const tracked = "https://acme.test/view?jobId=A%20B%2B~&amp;utm_source=mail&amp;tag=one&tag=two#/details/42";

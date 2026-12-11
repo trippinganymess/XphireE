@@ -12,6 +12,14 @@ function postingRow(page: Page, url: string) {
   return page.getByRole("row").filter({ has: page.getByRole("link", { name: url, exact: true }) });
 }
 
+async function submitUrl(page: Page, url: string, domain = "") {
+  const form = page.getByRole("form", { name: "Import by URL" });
+  await form.getByLabel(/Opportunity URL/).fill(url);
+  await form.getByLabel(/Employer domain/).fill(domain);
+  await form.getByRole("button", { name: "Import URL" }).click();
+  return form;
+}
+
 async function submitCsv(page: Page, text: string) {
   const form = page.getByRole("form", { name: "Import by CSV" });
   await form.getByLabel(/CSV text/).fill(text);
@@ -19,12 +27,15 @@ async function submitCsv(page: Page, text: string) {
   return form;
 }
 
-async function storedPostings(url: string) {
-  const pool = createPool(process.env.OPPORTUNITY_OS_E2E_DATABASE_URL!);
+async function storedPostings(...urls: string[]) {
+  const databaseUrl = process.env.OPPORTUNITY_OS_E2E_DATABASE_URL;
+  if (!databaseUrl) throw new Error("OPPORTUNITY_OS_E2E_DATABASE_URL is required");
+  const pool = createPool(databaseUrl);
   try {
     return await createDb(pool).query.opportunities.findMany({
-      where: (row, { eq }) => eq(row.canonicalUrl, url),
-      columns: { id: true, title: true, type: true, postedAt: true, externalId: true },
+      where: (row, { inArray }) => inArray(row.canonicalUrl, urls),
+      columns: { id: true, title: true, type: true, postedAt: true, canonicalUrl: true, externalId: true },
+      with: { company: { columns: { canonicalDomain: true } } },
     });
   } finally {
     await pool.end();
@@ -72,9 +83,7 @@ for (const hasExternalId of [false, true]) {
     const before = await storedPostings(url);
     expect(before).toMatchObject([{ title, type: "consulting", postedAt: new Date(postedAt), externalId }]);
 
-    const manual = page.getByRole("form", { name: "Import by URL" });
-    await manual.getByLabel(/Opportunity URL/).fill(url);
-    await manual.getByRole("button", { name: "Import URL" }).click();
+    const manual = await submitUrl(page, url);
     await expect(manual.getByRole("status")).toHaveText("Import complete: 0 created, 0 updated, 1 unchanged.");
     await expect(postingRow(page, url).getByRole("cell", { name: title, exact: true })).toBeVisible();
     expect(await storedPostings(url)).toEqual(before);
@@ -129,6 +138,73 @@ test("requires employer domains for shared-board URL and CSV imports and shows b
   await submitCsv(page, `title,company,url,domain\n${csvRow}${secondDomain}`);
   await expect(csv.getByRole("status")).toHaveText("Import complete: 0 created, 0 updated, 1 unchanged.");
 });
+
+test("requires a Jobvite employer domain and allows the same external ID for two employers", async ({ page }) => {
+  const externalId = randomUUID();
+  const employers = ["Northwind", "Contoso"].map((name) => {
+    const employer = `${name.toLowerCase()}-${externalId}`;
+    return { name, domain: `${employer}.example.test`, url: `https://jobs.jobvite.com/${employer}/job/${externalId}` };
+  });
+  const first = employers[0]!;
+  const manual = await submitUrl(page, first.url);
+  await expect(manual.getByRole("alert")).toContainText(/employer.*domain/i);
+
+  const header = "title,company,url,domain,external_id";
+  const rejected = await submitCsv(page, `${header}\nEngineer,${first.name},${first.url},,${externalId}`);
+  await expect(rejected.getByRole("alert")).toContainText(/employer.*domain/i);
+  expect(await storedPostings(first.url)).toEqual([]);
+
+  const rows = employers.map(({ name, domain, url }) => `Engineer,${name},${url},${domain},${externalId}`);
+  const csv = await submitCsv(page, [header, ...rows].join("\n"));
+  await expect(csv.getByRole("status")).toHaveText("Import complete: 2 created, 0 updated, 0 unchanged.");
+  for (const { name, domain, url } of employers) {
+    await expect(postingRow(page, url).getByRole("cell", { name, exact: true })).toBeVisible();
+    expect(await storedPostings(url)).toMatchObject([{ externalId, company: { canonicalDomain: domain } }]);
+  }
+});
+
+for (const { board, host, prefix, externalId, tag } of [
+  { board: "Greenhouse", host: "boards.greenhouse.io", prefix: "jobs/", externalId: "424242", tag: "gh_src" },
+  { board: "Lever", host: "jobs.lever.co", prefix: "", externalId: "93db7616-b1c8-4c05-8dd2-2cd8879202aa", tag: "lever-source" },
+]) {
+  test(`reconciles a ${board} link with ${tag} when CSV adds the external ID`, async ({ page }) => {
+    const employer = `northwind-${randomUUID()}`;
+    const domain = `${employer}.example.test`;
+    const url = `https://${host}/${employer}/${prefix}${externalId}`;
+    const taggedUrl = `${url}?${tag}=newsletter`;
+    const manual = await submitUrl(page, taggedUrl, domain);
+    await expect(manual.getByRole("status")).toHaveText("Import complete: 1 created, 0 updated, 0 unchanged.");
+    const before = await storedPostings(url, taggedUrl);
+    expect(before).toHaveLength(1);
+
+    const csv = await submitCsv(page, `title,domain,url,external_id\nEngineer,${domain},${url},${externalId}`);
+    await expect(csv.getByRole("status")).toHaveText("Import complete: 0 created, 1 updated, 0 unchanged.");
+    await expect(postingRow(page, url).getByRole("link")).toHaveAttribute("href", url);
+    expect(await storedPostings(url, taggedUrl)).toMatchObject([{ id: before[0]!.id, canonicalUrl: url, externalId }]);
+  });
+}
+
+for (const csvFirst of [false, true]) {
+  test(`keeps one posting on the parent company domain after ${csvFirst ? "CSV then URL" : "URL then CSV"} imports`, async ({ page }) => {
+    const domain = `northwind-${randomUUID()}.example.test`;
+    const careersDomain = `careers.${domain}`;
+    const url = `https://${careersDomain}/jobs/42`;
+    const csvText = `title,domain,url\nProduct Designer,${domain},${url}`;
+    const first = csvFirst ? await submitCsv(page, csvText) : await submitUrl(page, url);
+    await expect(first.getByRole("status")).toHaveText("Import complete: 1 created, 0 updated, 0 unchanged.");
+    const before = await storedPostings(url);
+    expect(before).toMatchObject([{ company: { canonicalDomain: csvFirst ? domain : careersDomain } }]);
+
+    const second = csvFirst ? await submitUrl(page, url) : await submitCsv(page, csvText);
+    await expect(second.getByRole("status")).toHaveText(csvFirst
+      ? "Import complete: 0 created, 0 updated, 1 unchanged."
+      : "Import complete: 0 created, 1 updated, 0 unchanged.");
+    await expect(postingRow(page, url).getByRole("cell", { name: domain, exact: true })).toBeVisible();
+    expect(await storedPostings(url)).toMatchObject([
+      { id: before[0]!.id, title: "Product Designer", company: { canonicalDomain: domain } },
+    ]);
+  });
+}
 
 test("rejects the whole CSV when a row contains a raw job description", async ({ page }) => {
   const base = `https://careers.example.test/${randomUUID()}`;

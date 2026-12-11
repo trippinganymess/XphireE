@@ -1,12 +1,13 @@
 import { isDeepStrictEqual } from "node:util";
 import { createDb, type Database } from "@opportunity-os/db";
 import { companies, opportunities, workspaces } from "@opportunity-os/db/schema";
-import { and, desc, eq, ne, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, ne, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import type { LocalActor } from "../auth/local-owner";
 import { parseManualUrlImport, parseOpportunitiesCsv } from "./csv-import";
 import {
-  canonicalizeDomain, computeOpportunityContentHash, computeOpportunityDedupeKey, isSharedJobBoard, normalizeName
+  canonicalizeDomain, canonicalizeOpportunityUrl, computeOpportunityContentHash, computeOpportunityDedupeKey,
+  getOpportunityReferralParameter, isSharedJobBoard, normalizeName, stripQueryAndFragment
 } from "./entity-resolution";
 
 export const opportunityImportSchema = z.discriminatedUnion("kind", [
@@ -52,6 +53,7 @@ async function resolvePosting(db: Pick<Database, "select">, workspaceId: string,
     id: opportunities.id,
     dedupeKey: opportunities.dedupeKey,
     companyDomain: companies.canonicalDomain,
+    companyName: companies.name,
     fields: {
       companyId: opportunities.companyId,
       title: opportunities.title,
@@ -63,18 +65,36 @@ async function resolvePosting(db: Pick<Database, "select">, workspaceId: string,
     }
   }).from(opportunities).innerJoin(companies, and(
     eq(companies.id, opportunities.companyId), eq(companies.workspaceId, workspaceId)
-  )).where(and(eq(opportunities.workspaceId, workspaceId), or(identity, alternate))).limit(2);
+  )).where(and(eq(opportunities.workspaceId, workspaceId), or(identity, alternate)));
+
+  const findPostingsByUrl = async (url: string) => {
+    const exactUrl = eq(opportunities.canonicalUrl, url);
+    if (!getOpportunityReferralParameter(canonicalizeDomain(url))) return findPostings(exactUrl).limit(2);
+
+    // Legacy referral tags can appear anywhere in the query. Compare full canonical URLs before counting matches.
+    const queryPrefix = `${stripQueryAndFragment(url)}?`;
+    const candidates = await findPostings(exactUrl, sql`starts_with(${opportunities.canonicalUrl}, ${queryPrefix})`);
+    return candidates.filter(({ fields: { canonicalUrl } }) =>
+      canonicalUrl === url || (canonicalUrl !== null && canonicalizeOpportunityUrl(canonicalUrl) === url));
+  };
 
   const ambiguous = "The URL or external ID matches multiple postings. Resolve the conflicting records before importing.";
   const url = record.canonical_url;
-  const [urlMatch, otherUrlMatch] = url ? await findPostings(eq(opportunities.canonicalUrl, url)) : [];
+  const [urlMatch, otherUrlMatch] = url ? await findPostingsByUrl(url) : [];
   if (otherUrlMatch) throw new InvalidOpportunityImport(ambiguous);
 
   const canonicalDomain = record.domain ?? urlMatch?.companyDomain ?? record.canonical_domain;
+  let promotedCompanyName: string | undefined;
   if (url && urlMatch && urlMatch.companyDomain !== canonicalDomain) {
-    // Older imports used the shared ATS host for every employer on that board.
-    const legacyBoard = isSharedJobBoard(urlMatch.companyDomain) && urlMatch.companyDomain === canonicalizeDomain(url);
-    if (!legacyBoard) throw new InvalidOpportunityImport("This posting URL already belongs to a different employer domain.");
+    const urlHost = canonicalizeDomain(url);
+    // Only a domain matching the posting host can be promoted, including legacy shared ATS imports.
+    const usesPostingHost = urlMatch.companyDomain === urlHost;
+    const legacyBoard = usesPostingHost && isSharedJobBoard(urlHost);
+    const employerParent = usesPostingHost && canonicalDomain.includes(".") && urlHost.endsWith(`.${canonicalDomain}`);
+    if (!legacyBoard && !employerParent) {
+      throw new InvalidOpportunityImport("This posting URL already belongs to a different employer domain.");
+    }
+    if (employerParent && urlMatch.companyName !== urlHost) promotedCompanyName = urlMatch.companyName;
   }
 
   const externalId = record.external_id ?? urlMatch?.fields.externalId;
@@ -82,7 +102,7 @@ async function resolvePosting(db: Pick<Database, "select">, workspaceId: string,
     canonicalDomain, externalAtsId: externalId, url, title: record.title, location: record.location
   });
   const [identityMatch, otherIdentityMatch] = await findPostings(eq(opportunities.dedupeKey, candidateKey),
-    externalId ? and(eq(companies.canonicalDomain, canonicalDomain), eq(opportunities.externalId, externalId)) : undefined);
+    externalId ? and(eq(companies.canonicalDomain, canonicalDomain), eq(opportunities.externalId, externalId)) : undefined).limit(2);
   if (otherIdentityMatch || (urlMatch && identityMatch && urlMatch.id !== identityMatch.id)) {
     throw new InvalidOpportunityImport(ambiguous);
   }
@@ -99,8 +119,10 @@ async function resolvePosting(db: Pick<Database, "select">, workspaceId: string,
     }
   }
   const existing = urlMatch ?? identityMatch;
-  const dedupeKey = existing && !record.external_id && existing.companyDomain === canonicalDomain ? existing.dedupeKey : candidateKey;
-  return { existing, canonicalDomain, dedupeKey };
+  const keepDedupeKey = existing && !record.external_id && existing.companyDomain === canonicalDomain &&
+    (!urlMatch || urlMatch.fields.canonicalUrl === url);
+  const dedupeKey = keepDedupeKey ? existing.dedupeKey : candidateKey;
+  return { existing, canonicalDomain, dedupeKey, promotedCompanyName };
 }
 
 export async function importOpportunities({ workspaceId }: LocalActor, input: z.infer<typeof opportunityImportSchema>) {
@@ -115,8 +137,8 @@ export async function importOpportunities({ workspaceId }: LocalActor, input: z.
     const counts = { created: 0, updated: 0, unchanged: 0 };
     for (const record of records) {
       const url = record.canonical_url;
-      const { existing, canonicalDomain, dedupeKey } = await resolvePosting(db, workspaceId, record);
-      const companyName = record.company ?? canonicalDomain;
+      const { existing, canonicalDomain, dedupeKey, promotedCompanyName } = await resolvePosting(db, workspaceId, record);
+      const companyName = record.company ?? promotedCompanyName ?? canonicalDomain;
       const [companyChange] = await db.insert(companies).values({ workspaceId, canonicalDomain, name: companyName })
         .onConflictDoUpdate({
           target: [companies.workspaceId, companies.canonicalDomain],

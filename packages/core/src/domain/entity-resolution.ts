@@ -25,16 +25,42 @@ export function canonicalizeDomain(input: string): string {
   return canonicalHostname(parseWebsite(input));
 }
 
-function isTrackingParameter(parameter: string): boolean {
-  const [key] = new URLSearchParams(parameter).keys();
-  return /^(?:utm_.*|gclid|fbclid|msclkid)$/i.test(key ?? "");
+const sharedJobBoards: readonly { domain: string; referralParameter?: string }[] = [
+  { domain: "ashbyhq.com" },
+  { domain: "greenhouse.io", referralParameter: "gh_src" },
+  { domain: "icims.com" },
+  { domain: "indeed.com" },
+  { domain: "jobvite.com" },
+  { domain: "lever.co", referralParameter: "lever-source" },
+  { domain: "linkedin.com" },
+  { domain: "myworkdayjobs.com" },
+  { domain: "smartrecruiters.com" },
+  { domain: "workable.com" }
+];
+
+function findSharedJobBoard(domain: string) {
+  return sharedJobBoards.find((board) => domain === board.domain || domain.endsWith(`.${board.domain}`));
+}
+
+export function isSharedJobBoard(domain: string): boolean {
+  return findSharedJobBoard(domain) !== undefined;
+}
+
+export function getOpportunityReferralParameter(domain: string): string | undefined {
+  return findSharedJobBoard(domain)?.referralParameter;
+}
+
+function isTrackingParameter(parameter: string, referralParameter?: string): boolean {
+  const [key = ""] = new URLSearchParams(parameter).keys();
+  return key.toLowerCase() === referralParameter || /^(?:utm_.*|gclid|fbclid|msclkid)$/i.test(key);
 }
 
 export function canonicalizeOpportunityUrl(input: string): string {
   const url = parseWebsite(input);
+  const referralParameter = getOpportunityReferralParameter(canonicalHostname(url));
   // Pasted links can contain HTML-escaped query separators. Keep the original bytes and order of posting parameters.
   const query = url.search.slice(1).replace(/&amp;(?=[^&=#]+=)/gi, "&");
-  url.search = query.split("&").filter((parameter) => !isTrackingParameter(parameter)).join("&");
+  url.search = query.split("&").filter((parameter) => !isTrackingParameter(parameter, referralParameter)).join("&");
   if (!/^#(?:[!/]|[^#]*=)/.test(url.hash)) {
     url.hash = "";
   }
@@ -43,10 +69,6 @@ export function canonicalizeOpportunityUrl(input: string): string {
 
 export function stripQueryAndFragment(url: string): string {
   return url.replace(/[?#].*$/s, "");
-}
-
-export function isSharedJobBoard(domain: string): boolean {
-  return /(?:^|\.)(?:lever\.co|greenhouse\.io|ashbyhq\.com|workable\.com|myworkdayjobs\.com|smartrecruiters\.com|icims\.com|linkedin\.com|indeed\.com)$/.test(domain);
 }
 
 export function normalizeName(name: string): string {
