@@ -42,6 +42,8 @@ export const opportunities = pgTable("opportunities", {
   discoveredAt: timestamp("discovered_at", { withTimezone: true }).defaultNow().notNull(),
   rawDescription: text("raw_description"),
   contentHash: text("content_hash"),
+  lastObservedAt: timestamp("last_observed_at", { withTimezone: true }),
+  sourceUpdatedAt: timestamp("source_updated_at", { withTimezone: true }),
   lastChangeType: opportunityChangeTypeEnum("last_change_type").notNull().default("created"),
   descriptionEmbedding: vector("description_embedding", { dimensions: 1536 }),
   freshnessStatus: freshnessStatusEnum("freshness_status").notNull().default("fresh"),

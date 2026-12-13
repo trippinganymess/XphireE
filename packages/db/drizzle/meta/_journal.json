@@ -15,6 +15,27 @@
       "when": 1797019395477,
       "tag": "0001_opportunity_location",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797023786156,
+      "tag": "0002_tough_tarot",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797025086824,
+      "tag": "0003_secret_quasar",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797105272770,
+      "tag": "0004_pretty_landau",
+      "breakpoints": true
     }
   ]
 }

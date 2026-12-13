@@ -4,7 +4,14 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./dashboard": "./src/domain/dashboard.ts",
+    "./discovery-worker": "./src/agents/discovery-workflow.ts",
+    "./people-worker": "./src/agents/people-workflow.ts",
+    "./search-engines": "./src/providers/search-engines.ts",
+    "./security/ssrf": "./src/security/ssrf.ts",
+    "./tools/browser-renderer": "./src/tools/browser-renderer.ts",
+    "./tools/fetch-page": "./src/tools/fetch-page.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -19,6 +26,7 @@
     "@mendable/firecrawl-js": "^1.29.0 || ^4.0.0",
     "@microsoft/microsoft-graph-client": "^3.0.7",
     "@mozilla/readability": "^0.6.0",
+    "@openrouter/ai-sdk-provider": "^3.1.0",
     "@opportunity-os/db": "workspace:*",
     "@tavily/core": "^0.5.0 || ^0.7.0",
     "ai": "^7.0.0 || ^6.0.0 || ^5.0.0",

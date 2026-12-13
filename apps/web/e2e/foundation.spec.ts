@@ -53,12 +53,74 @@ test("persists profiles and reports missing provider credentials", async ({ page
   expect((await (await request.get(userURL)).json()).profile).toBeNull();
 
   await page.getByRole("navigation").getByRole("link", { name: "Settings" }).click();
-  await expect(page.getByRole("heading", { name: "Exa" })).toBeVisible();
+  await request.delete("/api/providers/config?providerKey=exa");
+  const providerKeys = page.locator("#provider-keys");
+  await expect(providerKeys.getByRole("heading", { name: "Exa" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Provider health" })).toBeVisible();
   const exa = (await (await request.get("/api/providers/health")).json()).providers;
   expect(exa).toEqual(expect.arrayContaining([
     expect.objectContaining({ key: "exa", status: "Missing Key" }),
     expect.objectContaining({ key: "model_fast", status: "Mock" })
   ]));
+
+  const exaKey = `fixture-${randomUUID()}`;
+  await providerKeys.getByLabel("Exa API key").fill(exaKey);
+  await providerKeys.getByRole("button", { name: "Save Exa" }).click();
+  await expect(providerKeys.getByRole("status").filter({ hasText: "Exa credentials saved." })).toBeVisible();
+
+  const savedConfig = await (await request.get("/api/providers/config")).json() as {
+    providers: { key: string; status: string; fields: { key: string; saved: boolean; source: string }[] }[];
+  };
+  const savedExa = savedConfig.providers.find(({ key }) => key === "exa");
+  expect(savedExa).toMatchObject({
+    status: "Saved",
+    fields: [expect.objectContaining({ key: "EXA_API_KEY", saved: true, source: "workspace" })]
+  });
+  expect(JSON.stringify(savedConfig)).not.toContain(exaKey);
+  const active = (await (await request.get("/api/providers/health")).json()).providers;
+  expect(active).toEqual(expect.arrayContaining([expect.objectContaining({ key: "exa", status: "Active" })]));
+
+  await providerKeys.getByRole("button", { name: "Remove saved keys" }).click();
+  await providerKeys.getByRole("button", { name: "Confirm remove" }).click();
+  await expect(providerKeys.getByRole("status").filter({ hasText: /credentials removed/ })).toBeVisible();
+  const cleared = (await (await request.get("/api/providers/health")).json()).providers;
+  expect(cleared).toEqual(expect.arrayContaining([expect.objectContaining({ key: "exa", status: "Missing Key" })]));
+});
+
+test("saves and removes an OpenRouter key without returning the secret", async ({ page }) => {
+  await signIn(page);
+  const configURL = "/api/providers/config";
+  const removeURL = `${configURL}?providerKey=openrouter`;
+  await page.request.delete(removeURL);
+
+  try {
+    await page.getByRole("navigation").getByRole("link", { name: "Settings" }).click();
+    const providerKeys = page.locator("#provider-keys");
+    const form = providerKeys.locator("form").filter({ has: page.getByLabel("OpenRouter API key") });
+    const input = form.getByLabel("OpenRouter API key");
+    const secret = `fixture-${randomUUID()}`;
+    await expect(input).toHaveAttribute("type", "password");
+    await input.fill(secret);
+    await form.getByRole("button", { name: "Save OpenRouter" }).click();
+    await expect(form.getByRole("status")).toContainText("OpenRouter credentials saved.");
+    await expect(input).toHaveValue("");
+
+    const saved = await (await page.request.get(configURL)).json();
+    expect(saved.providers).toContainEqual(expect.objectContaining({
+      key: "openrouter",
+      status: "Saved",
+      fields: [expect.objectContaining({ key: "OPENROUTER_API_KEY", saved: true, source: "workspace" })]
+    }));
+    expect(JSON.stringify(saved)).not.toContain(secret);
+
+    await form.getByRole("button", { name: "Remove saved keys" }).click();
+    await form.getByRole("button", { name: "Confirm remove" }).click();
+    await expect(form.getByRole("status")).toContainText("OpenRouter credentials removed");
+    const cleared = await (await page.request.get(configURL)).json();
+    expect(cleared.providers).toContainEqual(expect.objectContaining({ key: "openrouter", saved: false }));
+  } finally {
+    await page.request.delete(removeURL);
+  }
 });
 
 test("imports authorized LinkedIn rows without creating duplicate contacts", async ({ page }) => {

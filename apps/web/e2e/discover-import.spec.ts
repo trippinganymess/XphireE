@@ -104,7 +104,7 @@ test("keeps jobId in the destination of each posting on the same path", async ({
   for (const [url, title] of [[design, "Design lead"], [research, "Research lead"]] as const) {
     const row = postingRow(page, url);
     await expect(row.getByRole("cell", { name: title, exact: true })).toBeVisible();
-    await expect(row.getByRole("link")).toHaveAttribute("href", url);
+    await expect(row.getByRole("link", { name: url, exact: true })).toHaveAttribute("href", url);
   }
 });
 
@@ -179,7 +179,7 @@ for (const { board, host, prefix, externalId, tag } of [
 
     const csv = await submitCsv(page, `title,domain,url,external_id\nEngineer,${domain},${url},${externalId}`);
     await expect(csv.getByRole("status")).toHaveText("Import complete: 0 created, 1 updated, 0 unchanged.");
-    await expect(postingRow(page, url).getByRole("link")).toHaveAttribute("href", url);
+    await expect(postingRow(page, url).getByRole("link", { name: url, exact: true })).toHaveAttribute("href", url);
     expect(await storedPostings(url, taggedUrl)).toMatchObject([{ id: before[0]!.id, canonicalUrl: url, externalId }]);
   });
 }

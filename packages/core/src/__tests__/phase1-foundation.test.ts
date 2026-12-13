@@ -151,7 +151,11 @@ describe("provider health", () => {
       ashby: "Active",
       workable: "Missing Key",
       exa: "Missing Key",
+      langsearch: "Missing Key",
       tavily: "Missing Key",
+      google_custom_search: "Missing Key",
+      duckduckgo: "Active",
+      searxng: "Active",
       brave: "Missing Key",
       serpapi: "Missing Key",
       github: "Missing Key",
@@ -165,7 +169,7 @@ describe("provider health", () => {
       microsoft: "Missing Key",
       mock: "Mock"
     });
-    expect(report).toHaveLength(21);
+    expect(report).toHaveLength(25);
     expect(report.find(({ key }) => key === "gmail")?.requiredEnvVars).toEqual([
       "GMAIL_CLIENT_ID", "GMAIL_CLIENT_SECRET"
     ]);
@@ -198,7 +202,7 @@ describe("provider health", () => {
       expect.objectContaining({ key: "greenhouse", status: "Active" }),
       expect.objectContaining({ key: "workable", status: "Active" }),
       expect.objectContaining({ key: "gmail", status: "Missing Key" }),
-      expect.objectContaining({ key: "microsoft", status: "Active" })
+      expect.objectContaining({ key: "microsoft", status: "Degraded" })
     ]));
     expect(JSON.stringify(report)).not.toContain(config.EXA_API_KEY);
     expect(JSON.stringify(report)).not.toContain(config.MICROSOFT_CLIENT_SECRET);

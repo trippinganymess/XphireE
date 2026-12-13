@@ -5,4 +5,6 @@ export * from "./intelligence.ts";
 export * from "./dossier.ts";
 export * from "./outreach.ts";
 export * from "./audit.ts";
+export * from "./discovery.ts";
+export * from "./people-search.ts";
 export * from "./relations.ts";

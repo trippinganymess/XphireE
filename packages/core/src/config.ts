@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { openRouterFreeChat, openRouterFreeEmbedding } from "./providers/openrouter-models";
 import { decodeEncryptionKey } from "./security/crypto";
 
 const placeholder = /^REPLACE_WITH_/i;
@@ -16,7 +17,7 @@ const httpUrl = z.url({ protocol: /^https?$/ });
 const envBoolean = z.stringbool({ truthy: ["true", "1"], falsy: ["false", "0"] });
 const envInteger = z.string().trim().regex(/^\d+$/).transform(Number);
 
-export const aiProviderSchema = z.enum(["mock", "openai", "anthropic", "gemini"]);
+export const aiProviderSchema = z.enum(["mock", "openai", "anthropic", "gemini", "openrouter"]);
 export type AiProvider = z.infer<typeof aiProviderSchema>;
 
 const envSchema = z.object({
@@ -41,19 +42,24 @@ const envSchema = z.object({
   INNGEST_SIGNING_KEY: optionalKey,
   INNGEST_BASE_URL: httpUrl.optional(),
 
-  AI_PROVIDER_FAST: aiProviderSchema.default("mock"),
-  AI_MODEL_FAST: nonempty.default("gpt-4o-mini"),
-  AI_PROVIDER_REASONING: aiProviderSchema.default("mock"),
-  AI_MODEL_REASONING: nonempty.default("claude-sonnet-4-20250514"),
-  AI_EMBEDDING_PROVIDER: aiProviderSchema.default("mock"),
-  AI_EMBEDDING_MODEL: nonempty.default("text-embedding-3-small"),
+  AI_PROVIDER_FAST: aiProviderSchema.optional(),
+  AI_MODEL_FAST: nonempty.optional(),
+  AI_PROVIDER_REASONING: aiProviderSchema.optional(),
+  AI_MODEL_REASONING: nonempty.optional(),
+  AI_EMBEDDING_PROVIDER: aiProviderSchema.optional(),
+  AI_EMBEDDING_MODEL: nonempty.optional(),
   AI_EMBEDDING_DIMENSIONS: envInteger.pipe(z.literal(1536)).default(1536),
   OPENAI_API_KEY: optionalKey,
   ANTHROPIC_API_KEY: optionalKey,
   GEMINI_API_KEY: optionalKey,
+  OPENROUTER_API_KEY: optionalKey,
 
   EXA_API_KEY: optionalKey,
+  LANGSEARCH_API_KEY: optionalKey,
   TAVILY_API_KEY: optionalKey,
+  GOOGLE_CUSTOM_SEARCH_API_KEY: optionalKey,
+  GOOGLE_CUSTOM_SEARCH_ENGINE_ID: optionalKey,
+  SEARXNG_URL: optionalKey.pipe(httpUrl.optional()),
   BRAVE_SEARCH_API_KEY: optionalKey,
   SERPAPI_API_KEY: optionalKey,
   FIRECRAWL_API_KEY: optionalKey,
@@ -80,6 +86,20 @@ const envSchema = z.object({
   AUTO_SEND_TIER_A: envBoolean.default(false),
   OPEN_TRACKING_ENABLED: envBoolean.default(false),
   DATA_SNAPSHOT_DIR: nonempty.default("./data/snapshots")
+}).transform((config) => {
+  const defaultProvider = config.OPENROUTER_API_KEY ? "openrouter" : "mock";
+  const fastProvider = config.AI_PROVIDER_FAST ?? defaultProvider;
+  const reasoningProvider = config.AI_PROVIDER_REASONING ?? defaultProvider;
+  const embeddingProvider = config.AI_EMBEDDING_PROVIDER ?? defaultProvider;
+  return {
+    ...config,
+    AI_PROVIDER_FAST: fastProvider,
+    AI_MODEL_FAST: config.AI_MODEL_FAST ?? (fastProvider === "openrouter" ? openRouterFreeChat : "gpt-4o-mini"),
+    AI_PROVIDER_REASONING: reasoningProvider,
+    AI_MODEL_REASONING: config.AI_MODEL_REASONING ?? (reasoningProvider === "openrouter" ? openRouterFreeChat : "claude-sonnet-4-20250514"),
+    AI_EMBEDDING_PROVIDER: embeddingProvider,
+    AI_EMBEDDING_MODEL: config.AI_EMBEDDING_MODEL ?? (embeddingProvider === "openrouter" ? openRouterFreeEmbedding : "text-embedding-3-small")
+  };
 });
 
 export type AppConfig = z.infer<typeof envSchema>;

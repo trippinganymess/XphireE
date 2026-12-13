@@ -1,13 +1,13 @@
 import type { AiProvider, AppConfig } from "../config";
+import { isOpenRouterFreeModel } from "./openrouter-models";
+import { searchEngines, type SearchEngine } from "./search-engines";
 
 const adapters = [
   { category: "ats", key: "greenhouse", name: "Greenhouse", credentials: [] },
   { category: "ats", key: "lever", name: "Lever", credentials: [] },
   { category: "ats", key: "ashby", name: "Ashby", credentials: [] },
   { category: "ats", key: "workable", name: "Workable", credentials: ["WORKABLE_API_TOKEN"] },
-  { category: "search", key: "exa", name: "Exa", credentials: ["EXA_API_KEY"] },
-  { category: "search", key: "tavily", name: "Tavily", credentials: ["TAVILY_API_KEY"] },
-  { category: "search", key: "brave", name: "Brave Search", credentials: ["BRAVE_SEARCH_API_KEY"] },
+  ...Object.entries(searchEngines).map(([key, engine]) => ({ category: "search" as const, key: key as SearchEngine, ...engine })),
   { category: "search", key: "serpapi", name: "SerpAPI", credentials: ["SERPAPI_API_KEY"] },
   { category: "enrichment", key: "github", name: "GitHub", credentials: ["GITHUB_TOKEN"] },
   { category: "enrichment", key: "hunter", name: "Hunter", credentials: ["HUNTER_API_KEY"] },
@@ -28,10 +28,11 @@ const adapters = [
   credentials: readonly (keyof AppConfig)[];
 }>;
 
-const aiCredential = {
+export const aiCredential = {
   openai: "OPENAI_API_KEY",
   anthropic: "ANTHROPIC_API_KEY",
-  gemini: "GEMINI_API_KEY"
+  gemini: "GEMINI_API_KEY",
+  openrouter: "OPENROUTER_API_KEY"
 } as const satisfies Record<Exclude<AiProvider, "mock">, keyof AppConfig>;
 
 type Adapter = (typeof adapters)[number];
@@ -62,7 +63,7 @@ export type ProviderHealthOverrides = Partial<Record<ProviderKey | AiProvider, P
 
 const statusDetail: Record<ProviderHealthStatus, string> = {
   Active: "Provider credentials are configured.",
-  "Missing Key": "Configure the required provider credentials.",
+  "Missing Key": "Save credentials in Settings or configure the required provider credentials.",
   Degraded: "The provider is configured and has a reported issue.",
   Mock: "Uses the local mock adapter."
 };
@@ -89,9 +90,12 @@ export function getProviderHealthReport(config: AppConfig, dbOverrides: Provider
     const override = { ...dbOverrides[provider], ...dbOverrides[key] };
     const credential = aiCredential[provider];
     const hasCredentials = override.hasCredentials ?? Boolean(config[credential]);
-    const unsupportedRoute = key === "embeddings" && provider === "anthropic";
-    const status = configuredStatus(hasCredentials, unsupportedRoute || override.degraded);
-    const detail = unsupportedRoute && hasCredentials ? "Select OpenAI, Gemini, or mock for embeddings." : statusDetail[status];
+    const isEmbedding = key === "embeddings";
+    const unsupportedRoute = isEmbedding && provider === "anthropic" ? "Select OpenAI, Gemini, OpenRouter, or mock for embeddings." :
+      provider === "openrouter" && !isOpenRouterFreeModel(model, isEmbedding) ?
+        "DisabledAdapter. Select a free OpenRouter model for this route." : undefined;
+    const status = configuredStatus(hasCredentials, Boolean(unsupportedRoute) || override.degraded);
+    const detail = hasCredentials && unsupportedRoute ? unsupportedRoute : statusDetail[status];
     return {
       key,
       name,
@@ -109,8 +113,13 @@ export function getProviderHealthReport(config: AppConfig, dbOverrides: Provider
     const isPublic = credentials.length === 0;
     const hasCredentials = isPublic ||
       (override?.hasCredentials ?? credentials.every((credential) => Boolean(config[credential])));
-    const status = configuredStatus(hasCredentials, override?.degraded);
-    const detail = isPublic ? "Public ATS feed." : statusDetail[status];
+    const unavailableMail = category === "mail" && hasCredentials;
+    const status = configuredStatus(hasCredentials, key === "serpapi" || unavailableMail || override?.degraded);
+    const detail = key === "serpapi" && hasCredentials ? "Search paths are disallowed by the provider’s robots.txt." :
+      key === "searxng" && !config.SEARXNG_URL ? "Starts on demand with Docker." :
+      unavailableMail ? "Mailbox delivery is disabled in this build. Local outreach uses mock mail." :
+        status === "Active" && isPublic ? (category === "ats" ? "Public ATS feed." : "No API key required.") :
+          statusDetail[status];
     return { key, name, category, provider: key, status, detail, requiredEnvVars: [...credentials] };
   });
 

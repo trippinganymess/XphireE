@@ -4,6 +4,7 @@ import { oauthConnections, providerConfigs, sessions, users, workspaces, workspa
 import { companies, contactPoints, opportunities, people, warmPaths } from "./entities.ts";
 import { evidence, feedbackEvents, personDossiers, scores, signals } from "./intelligence.ts";
 import { followUpTasks, messages, replies, sequences, suppressionList, threads } from "./outreach.ts";
+import { peopleSearchResults, peopleSearchRuns } from "./people-search.ts";
 import { targetProfiles, userProfiles } from "./profiles.ts";
 
 export const workspaceRelations = relations(workspaces, ({ one, many }) => ({
@@ -33,6 +34,8 @@ export const workspaceRelations = relations(workspaces, ({ one, many }) => ({
   agentRuns: many(agentRuns),
   auditLogs: many(auditLogs),
   watchlistItems: many(watchlistItems),
+  peopleSearchRuns: many(peopleSearchRuns),
+  peopleSearchResults: many(peopleSearchResults),
 }));
 
 export const workspaceSettingsRelations = relations(workspaceSettings, ({ one }) => ({
@@ -104,6 +107,21 @@ export const peopleRelations = relations(people, ({ one, many }) => ({
   threads: many(threads),
   followUpTasks: many(followUpTasks),
   suppressions: many(suppressionList),
+  searchResults: many(peopleSearchResults),
+}));
+
+export const peopleSearchRunsRelations = relations(peopleSearchRuns, ({ one, many }) => ({
+  workspace: one(workspaces, { fields: [peopleSearchRuns.workspaceId], references: [workspaces.id] }),
+  user: one(users, { fields: [peopleSearchRuns.userId], references: [users.id] }),
+  opportunity: one(opportunities, { fields: [peopleSearchRuns.opportunityId], references: [opportunities.id] }),
+  results: many(peopleSearchResults),
+}));
+
+export const peopleSearchResultsRelations = relations(peopleSearchResults, ({ one }) => ({
+  workspace: one(workspaces, { fields: [peopleSearchResults.workspaceId], references: [workspaces.id] }),
+  run: one(peopleSearchRuns, { fields: [peopleSearchResults.runId], references: [peopleSearchRuns.id] }),
+  person: one(people, { fields: [peopleSearchResults.personId], references: [people.id] }),
+  evidence: one(evidence, { fields: [peopleSearchResults.evidenceId], references: [evidence.id] }),
 }));
 
 export const contactPointsRelations = relations(contactPoints, ({ one }) => ({

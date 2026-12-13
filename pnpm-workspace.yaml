@@ -4,6 +4,7 @@ packages:
 
 allowBuilds:
   esbuild: true
+  inngest-cli: true
   msw: true
   protobufjs: true
   sharp: true

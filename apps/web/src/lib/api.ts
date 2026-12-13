@@ -35,3 +35,15 @@ export async function jsonBody<T extends z.ZodType>(request: Request, schema: T,
   }
   return action(parsed.data);
 }
+
+export async function workspaceMutation(action: () => Promise<unknown>) {
+  try {
+    return Response.json(await action());
+  } catch (error) {
+    if (error instanceof Error && "status" in error &&
+      typeof error.status === "number" && [400, 404, 409, 422, 429, 503].includes(error.status)) {
+      return apiError(error.message, error.status);
+    }
+    throw error;
+  }
+}

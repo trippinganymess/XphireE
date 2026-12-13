@@ -39,6 +39,12 @@ export function ProviderHealthSection() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    const refresh = () => void load();
+    window.addEventListener("provider-config-changed", refresh);
+    return () => window.removeEventListener("provider-config-changed", refresh);
+  }, [load]);
+
   return (
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-2">

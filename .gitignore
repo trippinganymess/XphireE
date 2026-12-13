@@ -1,5 +1,6 @@
 node_modules/
 .next/
+.inngest/
 apps/web/next-env.d.ts
 .pi/performance-tracker/
 dist/

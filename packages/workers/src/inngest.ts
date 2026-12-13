@@ -1,8 +1,9 @@
-import { Inngest } from "inngest";
+import { inngest } from "./client.ts";
+import { discoveryWorkflow, recoverDiscoveryDelivery } from "./workflows/discovery.ts";
+import { peopleSearchWorkflow, recoverPeopleSearchDelivery } from "./workflows/people-search.ts";
+import { monitorOpportunityWatches } from "./workflows/watchlist.ts";
 
-export const inngest = new Inngest({
-  id: process.env.INNGEST_APP_ID ?? "opportunity-os"
-});
+export { inngest };
 
 export const healthPingFn = inngest.createFunction(
   {
@@ -21,4 +22,7 @@ export const healthPingFn = inngest.createFunction(
   }
 );
 
-export const workerFunctions = [healthPingFn];
+export const workerFunctions = [
+  healthPingFn, discoveryWorkflow, recoverDiscoveryDelivery, peopleSearchWorkflow, recoverPeopleSearchDelivery,
+  monitorOpportunityWatches
+];

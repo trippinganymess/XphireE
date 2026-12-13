@@ -14,14 +14,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Textarea } from "@/components/ui/input";
-
-interface OpportunityListItem {
-  id: string;
-  title: string | null;
-  canonicalUrl: string | null;
-  source: string | null;
-  companyName: string | null;
-}
+import { DiscoverySearch } from "./discovery-search";
+import { OpportunityTable, type OpportunityListItem } from "./opportunity-table";
 
 interface ImportResult {
   created: number;
@@ -31,8 +25,6 @@ interface ImportResult {
 
 type Feedback = { tone: "success" | "error"; message: string } | null;
 type ImportKind = "url" | "csv";
-
-const LIST_COLUMNS = ["Title", "Company", "Source", "URL"] as const;
 
 const linkClassName =
   "inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-800 hover:bg-slate-50";
@@ -96,23 +88,6 @@ function describeResult(result: ImportResult): string {
   return `Import complete: ${result.created} created, ${result.updated} updated, ${result.unchanged} unchanged.`;
 }
 
-function formatSource(source: string | null): string {
-  if (source === null) return "—";
-  if (source === "manual_url") return "Manual URL";
-  if (source === "csv_import") return "CSV import";
-  return source.replace(/_/g, " ");
-}
-
-function safeHttpUrl(value: string | null): string | null {
-  if (value === null) return null;
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:" ? value : null;
-  } catch {
-    return null;
-  }
-}
-
 async function postImport(body: Record<string, string>): Promise<ImportResult> {
   const response = await fetch("/api/opportunities/import", {
     method: "POST",
@@ -145,12 +120,17 @@ export default function DiscoverPage() {
   const [submittingKind, setSubmittingKind] = useState<ImportKind | null>(null);
   const listRequestRef = useRef<AbortController | null>(null);
 
-  const loadOpportunities = useCallback(async (signal?: AbortSignal) => {
+  const refreshList = useCallback(async () => {
+    listRequestRef.current?.abort();
+    const controller = new AbortController();
+    listRequestRef.current = controller;
+    const { signal } = controller;
     setIsLoadingList(true);
     setListError(null);
     try {
       const response = await fetch("/api/opportunities", {
         headers: { Accept: "application/json" },
+        cache: "no-store",
         signal,
       });
       const payload = await readJson(response);
@@ -159,30 +139,21 @@ export default function DiscoverPage() {
           readErrorMessage(payload, `Could not load opportunities (${response.status}).`),
         );
       }
-      setOpportunities(parseOpportunities(payload));
+      if (!signal.aborted) setOpportunities(parseOpportunities(payload));
     } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
+      if (signal.aborted) return;
       setListError(
         error instanceof Error ? error.message : "Could not load opportunities. Please try again.",
       );
     } finally {
-      if (!signal?.aborted) setIsLoadingList(false);
+      if (!signal.aborted) setIsLoadingList(false);
     }
   }, []);
 
   useEffect(() => {
-    const controller = new AbortController();
-    listRequestRef.current = controller;
-    void loadOpportunities(controller.signal);
-    return () => controller.abort();
-  }, [loadOpportunities]);
-
-  function refreshList() {
-    listRequestRef.current?.abort();
-    const controller = new AbortController();
-    listRequestRef.current = controller;
-    void loadOpportunities(controller.signal);
-  }
+    void refreshList();
+    return () => listRequestRef.current?.abort();
+  }, [refreshList]);
 
   async function handleUrlSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -262,26 +233,18 @@ export default function DiscoverPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Compass className="h-5 w-5 text-teal-700" aria-hidden />
-            <h1 className="text-xl font-semibold tracking-tight text-slate-900">Discover</h1>
-            <Badge variant="active">Manual import — Phase 1</Badge>
-            <Badge variant="mock">Automatic discovery in Phase 2</Badge>
-          </div>
-          <p className="mt-1 max-w-2xl text-sm text-slate-600">
-            Add opportunities yourself by URL or CSV. Automatic discovery over
-            ATS boards and web search arrives in Phase 2 — until then, this page
-            never fetches the URLs you paste; it only saves them for later
-            phases.
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Compass className="h-5 w-5 text-teal-700" aria-hidden />
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">Discover</h1>
         </div>
         <Link href="/settings" className={linkClassName}>
           <Settings className="h-3.5 w-3.5" aria-hidden />
           Settings
         </Link>
       </div>
+
+      <DiscoverySearch onCompleted={refreshList} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
@@ -459,7 +422,7 @@ export default function DiscoverPage() {
                 </p>
                 <p id="opp-csv-description-hint" className="text-[11px] leading-relaxed text-slate-500">
                   Leave <span className="font-mono">description</span> cells empty. A raw job description
-                  causes the whole CSV to be rejected until Phase 2 quarantine is available.
+                  causes the whole CSV to be rejected.
                 </p>
               </div>
 
@@ -485,9 +448,9 @@ export default function DiscoverPage() {
       <Card>
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <CardTitle>Imported opportunities</CardTitle>
+            <CardTitle>Saved opportunities</CardTitle>
             {!isLoadingList && listError === null ? (
-              <Badge>{opportunities.length} imported</Badge>
+              <Badge>{opportunities.length} saved</Badge>
             ) : null}
           </div>
           <Button
@@ -504,7 +467,7 @@ export default function DiscoverPage() {
         <CardContent className="p-0">
           {isLoadingList ? (
             <p role="status" className="px-4 py-10 text-center text-sm text-slate-500">
-              Loading imported opportunities…
+              Loading saved opportunities…
             </p>
           ) : listError !== null ? (
             <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
@@ -517,61 +480,13 @@ export default function DiscoverPage() {
             </div>
           ) : opportunities.length === 0 ? (
             <p className="px-4 py-10 text-center text-sm text-slate-500">
-              No opportunities imported yet. Import a URL or paste CSV above —
-              what you add will appear here.
+              No saved opportunities yet. Start a search or import a posting by URL or CSV.
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
-                    {LIST_COLUMNS.map((column) => (
-                      <th key={column} scope="col" className="px-3 py-2 font-semibold">
-                        {column}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {opportunities.map((opportunity) => {
-                    const href = safeHttpUrl(opportunity.canonicalUrl);
-                    return (
-                      <tr key={opportunity.id} className="border-b border-slate-100 align-top">
-                        <td className="px-3 py-2 font-medium text-slate-900">
-                          {opportunity.title ?? "Untitled opportunity"}
-                        </td>
-                        <td className="px-3 py-2 text-slate-700">{opportunity.companyName ?? "—"}</td>
-                        <td className="px-3 py-2 text-slate-700">{formatSource(opportunity.source)}</td>
-                        <td className="max-w-64 break-all px-3 py-2">
-                          {href !== null ? (
-                            <a
-                              href={href}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-teal-700 underline hover:text-teal-800"
-                            >
-                              {href}
-                            </a>
-                          ) : (
-                            <span className="text-slate-500">—</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <OpportunityTable label="Saved opportunities" opportunities={opportunities} showDetails />
           )}
         </CardContent>
       </Card>
-
-      <p className="rounded-md border border-dashed border-slate-300 bg-white px-3 py-2 text-xs leading-relaxed text-slate-600">
-        Automatic discovery — searching ATS boards and the web, then extracting
-        and de-duplicating postings for you — is Phase 2. In Phase 1, import is
-        manual only, and re-importing the same posting reports as updated or
-        unchanged rather than creating a duplicate.
-      </p>
     </div>
   );
 }
