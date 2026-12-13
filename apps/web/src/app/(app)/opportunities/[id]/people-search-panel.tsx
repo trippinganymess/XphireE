@@ -11,9 +11,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 
 const selectStyle =
-  "h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm focus-visible:outline-teal-700 disabled:opacity-50";
+  "h-11 w-full rounded-md border border-hairline-strong bg-surface-card px-3 text-body-sm text-ink transition-colors focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:outline-none disabled:opacity-50";
 const runIdentity = z.object({ id: z.string().min(1) });
 const runDetails = runIdentity.extend({
   status: z.enum(["queued", "running", "completed", "failed"]),
@@ -34,6 +35,8 @@ const runDetails = runIdentity.extend({
     }))
   }))
 });
+type RunStatus = z.infer<typeof runDetails>["status"];
+
 class PeopleSearchRequestError extends Error {
   constructor(message: string, readonly status: number) {
     super(message);
@@ -73,7 +76,55 @@ function externalUrl(value: string) {
 }
 
 function RunError({ error }: { error: Error }) {
-  return <p role="alert" className="text-xs text-rose-800">{error.message}</p>;
+  return <p role="alert" className="text-caption text-semantic-error">{error.message}</p>;
+}
+
+type TimelineTone = "thinking" | "read" | "grep" | "edit" | "done";
+
+const timelineToneClass: Record<TimelineTone, string> = {
+  thinking: "bg-timeline-thinking text-ink",
+  read: "bg-timeline-read text-ink",
+  grep: "bg-timeline-grep text-ink",
+  edit: "bg-timeline-edit text-ink",
+  done: "bg-timeline-done text-on-primary"
+};
+
+const searchStages: { label: string; tone: TimelineTone }[] = [
+  { label: "Grep", tone: "grep" },
+  { label: "Read", tone: "read" },
+  { label: "Extract", tone: "edit" },
+  { label: "Done", tone: "done" }
+];
+
+function reachedStage(status: RunStatus, step: string) {
+  if (status === "completed") return searchStages.length;
+  if (status === "queued") return 0;
+  if (/processed|complete/i.test(step)) return 3;
+  if (/checking|scan|reading/i.test(step)) return 2;
+  return 1;
+}
+
+function SearchTimeline({ status, step }: { status: RunStatus; step: string }) {
+  const reached = reachedStage(status, step);
+  return <ol aria-label="People search progress" className="flex flex-wrap items-center gap-1.5">
+    {searchStages.map((stage, index) => {
+      const isReached = index < reached;
+      const current = index === reached - 1 && status !== "completed" && status !== "failed";
+      return <li key={stage.label}>
+        <span
+          className={cn(
+            "inline-flex items-center rounded-full px-2.5 py-1 text-caption-uppercase uppercase",
+            isReached
+              ? timelineToneClass[stage.tone]
+              : "border border-hairline bg-canvas-soft text-muted-soft",
+            current && "ring-2 ring-ink/10"
+          )}
+        >
+          {stage.label}
+        </span>
+      </li>;
+    })}
+  </ol>;
 }
 
 export function PeopleSearchPanel({
@@ -149,19 +200,22 @@ export function PeopleSearchPanel({
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Users className="h-4 w-4 text-teal-700" aria-hidden />
-          Find people
-        </CardTitle>
-        <p className="text-xs text-slate-600">
-          Scans public team, leadership, and about pages for people who can refer or hire. It never signs in to LinkedIn or another private source.
-        </p>
+      <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <CardTitle className="flex items-center gap-2">
+            <Users className="h-4 w-4 text-primary" aria-hidden />
+            Find people
+          </CardTitle>
+          <p className="mt-1 text-caption text-muted">
+            Scans public team, leadership, and about pages for people who can refer or hire. It never signs in to LinkedIn or another private source.
+          </p>
+        </div>
+        <Badge variant="mock">Public sources only</Badge>
       </CardHeader>
-      <CardContent className="space-y-3">
-        <form onSubmit={handleSubmit} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
-          <label className="flex flex-col gap-1 text-xs font-medium text-slate-700">
-            Web search engine
+      <CardContent className="space-y-4">
+        <form onSubmit={handleSubmit} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] sm:items-end">
+          <label className="flex flex-col gap-1.5">
+            <span className="text-caption-uppercase text-muted">Web search engine</span>
             <select className={selectStyle} value={engine} disabled={searching}
               onChange={(event) => setEngine(event.target.value as SearchEngine)}
             >
@@ -169,8 +223,8 @@ export function PeopleSearchPanel({
                 <option key={value} value={value}>{searchEngines[value].name}</option>)}
             </select>
           </label>
-          <label className="flex flex-col gap-1 text-xs font-medium text-slate-700">
-            Focus <span className="font-normal text-slate-500">(optional)</span>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-caption-uppercase text-muted">Focus <span className="font-normal normal-case tracking-normal text-muted-soft">(optional)</span></span>
             <Input value={focus} maxLength={200} placeholder="engineering leadership, recruiter"
               onChange={(event) => setFocus(event.target.value)} />
           </label>
@@ -188,54 +242,57 @@ export function PeopleSearchPanel({
           </div>
         ) : run ? (
           <>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            <SearchTimeline status={run.status} step={run.step} />
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <Badge variant={run.status === "completed" ? "active" : run.status === "failed" ? "degraded" : "mock"}>
                 {run.status}
               </Badge>
-              <span>{run.step}</span>
-              <span className="text-xs text-slate-600">
-                {run.sourcesScanned} {run.sourcesScanned === 1 ? "source" : "sources"} checked
+              <span className="text-body-sm text-ink">{run.step}</span>
+              <span className="text-caption text-body">
+                <span className="font-mono text-code text-body">{run.sourcesScanned}</span>{" "}
+                {run.sourcesScanned === 1 ? "source" : "sources"} checked
               </span>
             </div>
-            {run.notices.length > 0 && <ul className="list-inside list-disc rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            {run.notices.length > 0 && <ul className="list-inside list-disc rounded-md border border-hairline bg-canvas-soft px-3 py-2 text-caption text-body">
               {[...new Set(run.notices)].map((notice) => <li key={notice}>{notice}</li>)}
             </ul>}
-            {run.results.length > 0 ? <ul className="divide-y divide-slate-100">
+            {run.results.length > 0 ? <ul className="divide-y divide-hairline-soft">
               {run.results.map((person) => {
                 const source = externalUrl(person.sourceUrl);
                 return <li key={person.personId} className="py-3">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <p className="font-medium text-slate-900">{person.fullName}</p>
-                      <p className="text-xs text-slate-600">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-title-sm text-ink">{person.fullName}</p>
+                      <p className="mt-0.5 text-body-sm text-body">
                         {[person.title, person.location].filter(Boolean).join(" · ") || "Role not captured"}
                       </p>
-                      <p className="mt-1 text-[11px] text-slate-500">
+                      <p className="mt-1 font-mono text-code text-muted">
                         {Math.round(person.relevance * 100)}% role relevance · {Math.round(person.confidence * 100)}% extraction confidence
                       </p>
                     </div>
-                    <Link className="text-sm text-teal-700 underline"
+                    <Link className="text-body-sm text-ink underline decoration-hairline-strong underline-offset-4 transition-colors hover:text-primary"
                       href={`/opportunities/${opportunityId}?person=${person.personId}&peopleRun=${run.id}`}>
                       Use in research
                     </Link>
                   </div>
-                  <div className="mt-1 flex flex-wrap gap-3 text-xs text-slate-600">
-                    {source && <a href={source} target="_blank" rel="noreferrer" className="text-teal-700 underline">Public source</a>}
+                  <div className="mt-1.5 flex flex-wrap gap-3 text-caption">
+                    {source && <a href={source} target="_blank" rel="noreferrer"
+                      className="text-ink underline decoration-hairline-strong underline-offset-4 transition-colors hover:text-primary">Public source</a>}
                     {person.socials.map((social) => {
                       const href = externalUrl(social.url);
                       return href ? <a key={social.url} href={href} target="_blank" rel="noreferrer"
-                        className="text-teal-700 underline">{social.type}</a> : null;
+                        className="text-ink underline decoration-hairline-strong underline-offset-4 transition-colors hover:text-primary">{social.type}</a> : null;
                     })}
                   </div>
                 </li>;
               })}
             </ul> : run.status === "completed" ? (
-              <p className="text-sm text-slate-600">
+              <p className="text-body-sm text-body">
                 No relevant people were found. Try a different search engine or a focus such as “recruiter” or “engineering leadership”.
               </p>
             ) : null}
           </>
-        ) : <p role="status" className="text-sm text-slate-600">Loading people search progress…</p>)}
+        ) : <p role="status" className="text-body-sm text-body">Loading people search progress…</p>)}
       </CardContent>
     </Card>
   );

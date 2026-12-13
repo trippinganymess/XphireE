@@ -15,7 +15,7 @@ export async function authenticateLocalOwner(email: string, password: string) {
   const ownerEmail = config.AUTH_LOCAL_EMAIL;
   const slug = "default";
   return createDb().transaction(async (db) => {
-    await db.insert(workspaces).values({ slug, name: "Opportunity OS" }).onConflictDoNothing();
+    await db.insert(workspaces).values({ slug, name: "PhantomX" }).onConflictDoNothing();
     const workspace = await db.query.workspaces.findFirst({
       where: (table, { eq }) => eq(table.slug, slug)
     });

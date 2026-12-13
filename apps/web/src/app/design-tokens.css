@@ -1,0 +1,100 @@
+/*
+ * Design tokens from DESIGN.md (Cursor) — generated with getdesign.md export_tokens.
+ * Follow DESIGN.md for how to use them.
+ *
+ * CursorGothic is licensed, so DESIGN.md's substitute is used: Inter at weight 400
+ * with tight negative tracking on display. JetBrains Mono carries every code surface.
+ * Spacing tokens are intentionally omitted: `--spacing-xs|sm|md|lg|xl` would collide
+ * with Tailwind's container sizes (max-w-md and friends).
+ */
+@theme {
+  /* Colors */
+  --color-primary: #f54e00;
+  --color-primary-active: #d04200;
+  --color-ink: #26251e;
+  --color-body: #5a5852;
+  --color-body-strong: #26251e;
+  --color-muted: #807d72;
+  --color-muted-soft: #a09c92;
+  --color-hairline: #e6e5e0;
+  --color-hairline-soft: #efeee8;
+  --color-hairline-strong: #cfcdc4;
+  --color-canvas: #f7f7f4;
+  --color-canvas-soft: #fafaf7;
+  --color-surface-card: #ffffff;
+  --color-surface-strong: #e6e5e0;
+  --color-on-primary: #ffffff;
+  --color-timeline-thinking: #dfa88f;
+  --color-timeline-grep: #9fc9a2;
+  --color-timeline-read: #9fbbe0;
+  --color-timeline-edit: #c0a8dd;
+  --color-timeline-done: #c08532;
+  --color-semantic-error: #cf2d56;
+  --color-semantic-success: #1f8a65;
+
+  /* Font families (next/font variables are set on <html>) */
+  --font-sans: var(--font-inter), system-ui, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-display: var(--font-inter), system-ui, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "Fira Code", monospace;
+
+  /* Type scale */
+  --text-display-mega: 72px;
+  --text-display-mega--line-height: 1.1;
+  --text-display-mega--letter-spacing: -2.16px;
+  --text-display-mega--font-weight: 400;
+  --text-display-lg: 36px;
+  --text-display-lg--line-height: 1.2;
+  --text-display-lg--letter-spacing: -0.72px;
+  --text-display-lg--font-weight: 400;
+  --text-display-md: 26px;
+  --text-display-md--line-height: 1.25;
+  --text-display-md--letter-spacing: -0.325px;
+  --text-display-md--font-weight: 400;
+  --text-display-sm: 22px;
+  --text-display-sm--line-height: 1.3;
+  --text-display-sm--letter-spacing: -0.11px;
+  --text-display-sm--font-weight: 400;
+  --text-title-md: 18px;
+  --text-title-md--line-height: 1.4;
+  --text-title-md--letter-spacing: 0;
+  --text-title-md--font-weight: 600;
+  --text-title-sm: 16px;
+  --text-title-sm--line-height: 1.4;
+  --text-title-sm--letter-spacing: 0;
+  --text-title-sm--font-weight: 600;
+  --text-body-md: 16px;
+  --text-body-md--line-height: 1.5;
+  --text-body-md--letter-spacing: 0;
+  --text-body-md--font-weight: 400;
+  --text-body-sm: 14px;
+  --text-body-sm--line-height: 1.5;
+  --text-body-sm--letter-spacing: 0;
+  --text-body-sm--font-weight: 400;
+  --text-caption: 13px;
+  --text-caption--line-height: 1.4;
+  --text-caption--letter-spacing: 0;
+  --text-caption--font-weight: 400;
+  --text-caption-uppercase: 11px;
+  --text-caption-uppercase--line-height: 1.4;
+  --text-caption-uppercase--letter-spacing: 0.88px;
+  --text-caption-uppercase--font-weight: 600;
+  --text-code: 13px;
+  --text-code--line-height: 1.5;
+  --text-code--letter-spacing: 0;
+  --text-code--font-weight: 400;
+  --text-button: 14px;
+  --text-button--line-height: 1;
+  --text-button--letter-spacing: 0;
+  --text-button--font-weight: 500;
+  --text-nav-link: 14px;
+  --text-nav-link--line-height: 1.4;
+  --text-nav-link--letter-spacing: 0;
+  --text-nav-link--font-weight: 500;
+
+  /* Radius — DESIGN.md shifts every step: sm 6, md 8 (CTAs/inputs), lg 12 (cards), xl 16 */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+}

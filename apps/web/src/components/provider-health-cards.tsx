@@ -76,20 +76,20 @@ function ProviderCard({ provider }: { provider: ProviderHealthItem }) {
         </Badge>
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-3">
-        <p className="text-sm leading-relaxed text-slate-600">
+        <p className="text-body-sm text-body">
           {provider.detail}
         </p>
 
         {showEnvVars && provider.requiredEnvVars.length > 0 ? (
           <div className="flex flex-col gap-1.5">
-            <span className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+            <span className="text-caption-uppercase text-muted">
               Required env vars
             </span>
             <div className="flex flex-wrap gap-1.5">
               {provider.requiredEnvVars.map((envVar) => (
                 <code
                   key={envVar}
-                  className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] text-slate-700"
+                  className="rounded-xs border border-hairline bg-canvas-soft px-2 py-0.5 font-mono text-code text-ink"
                 >
                   {envVar}
                 </code>
@@ -99,7 +99,7 @@ function ProviderCard({ provider }: { provider: ProviderHealthItem }) {
         ) : null}
 
         {provider.checkedAt ? (
-          <p className="mt-auto text-[11px] text-slate-400">
+          <p className="mt-auto font-mono text-caption text-muted-soft">
             Checked {formatCheckedAt(provider.checkedAt)}
           </p>
         ) : null}
@@ -130,7 +130,7 @@ export function ProviderHealthCards({
     <div className="flex flex-col gap-5">
       <Card>
         <CardContent className="flex flex-wrap items-center gap-2">
-          <span className="mr-1 text-xs font-medium text-slate-500">
+          <span className="mr-1 text-caption-uppercase text-muted">
             Summary
           </span>
           {STATUS_ORDER.map((status) => (
@@ -143,17 +143,17 @@ export function ProviderHealthCards({
 
       {groups.length === 0 ? (
         <Card>
-          <CardContent className="text-sm text-slate-500">
+          <CardContent className="text-body-sm text-muted">
             No providers reported.
           </CardContent>
         </Card>
       ) : (
         groups.map(({ category, items }) => (
-          <section key={category} className="flex flex-col gap-2">
-            <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <section key={category} className="flex flex-col gap-2.5">
+            <h2 className="text-caption-uppercase text-muted">
               {CATEGORY_LABELS[category]}
             </h2>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-3 gap-4">
               {items.map((provider) => (
                 <ProviderCard key={provider.key} provider={provider} />
               ))}

@@ -39,11 +39,17 @@ export function OpportunityTable({
 }) {
   return (
     <div className="overflow-x-auto">
-      <table aria-label={label} className="w-full text-left text-xs">
-        <thead>
-          <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
+      <table aria-label={label} className="w-full min-w-[760px] text-left">
+        <thead className="bg-canvas-soft">
+          <tr className="border-y border-hairline">
             {["Title", "Company", "Source", "URL"].map((column) => (
-              <th key={column} scope="col" className="px-3 py-2 font-semibold">{column}</th>
+              <th
+                key={column}
+                scope="col"
+                className="px-5 py-2.5 text-caption-uppercase uppercase text-muted"
+              >
+                {column}
+              </th>
             ))}
           </tr>
         </thead>
@@ -51,23 +57,36 @@ export function OpportunityTable({
           {opportunities.map((opportunity) => {
             const href = safeHttpUrl(opportunity.canonicalUrl);
             return (
-              <tr key={opportunity.id} className="border-b border-slate-100 align-top">
-                <td className="px-3 py-2 font-medium text-slate-900">
+              <tr
+                key={opportunity.id}
+                className="border-b border-hairline-soft align-top transition-colors last:border-0 hover:bg-canvas-soft"
+              >
+                <td className="px-5 py-3 text-title-sm text-ink">
                   {showDetails ? (
-                    <Link href={`/opportunities/${opportunity.id}`} className="text-teal-700 underline hover:text-teal-800">
+                    <Link
+                      href={`/opportunities/${opportunity.id}`}
+                      className="text-ink underline decoration-hairline-strong underline-offset-4 transition-colors hover:text-primary hover:decoration-primary"
+                    >
                       {opportunity.title ?? "Untitled opportunity"}
                     </Link>
                   ) : opportunity.title ?? "Untitled opportunity"}
                 </td>
-                <td className="px-3 py-2 text-slate-700">{opportunity.companyName ?? "—"}</td>
-                <td className="px-3 py-2 text-slate-700">{formatSource(opportunity.source)}</td>
-                <td className="max-w-64 break-all px-3 py-2">
+                <td className="px-5 py-3 text-body-sm text-body">{opportunity.companyName ?? "—"}</td>
+                <td className="px-5 py-3">
+                  <span className="font-mono text-code text-body">{formatSource(opportunity.source)}</span>
+                </td>
+                <td className="max-w-72 px-5 py-3">
                   {href ? (
-                    <a href={href} target="_blank" rel="noreferrer" className="text-teal-700 underline hover:text-teal-800">
+                    <a
+                      href={href}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-mono text-code break-all text-ink underline decoration-hairline-strong underline-offset-4 transition-colors hover:text-primary hover:decoration-primary"
+                    >
                       {href}
                     </a>
                   ) : (
-                    <span className="text-slate-500">—</span>
+                    <span className="font-mono text-code text-muted-soft">—</span>
                   )}
                 </td>
               </tr>

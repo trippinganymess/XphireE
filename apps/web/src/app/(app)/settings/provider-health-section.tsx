@@ -49,10 +49,10 @@ export function ProviderHealthSection() {
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-base font-semibold tracking-tight text-slate-900">
+          <h2 className="text-title-md text-ink">
             Provider health
           </h2>
-          <p className="mt-1 max-w-2xl text-xs text-slate-500">
+          <p className="mt-1 max-w-2xl text-body-sm text-muted">
             Configuration status for AI, ATS feeds, search, enrichment, and mail.
           </p>
         </div>
@@ -92,7 +92,7 @@ export function ProviderHealthSection() {
       ) : status === "loading" ? (
         <Card>
           <CardContent>
-            <p role="status" className="text-sm text-slate-500">
+            <p role="status" className="text-body-sm text-muted">
               Checking provider status…
             </p>
           </CardContent>

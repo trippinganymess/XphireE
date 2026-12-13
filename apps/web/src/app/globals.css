@@ -1,29 +1,33 @@
 @import "tailwindcss";
+@import "./design-tokens.css";
 
-:root {
-  --bg: #f8fafc;
-  --surface: #ffffff;
-  --surface-muted: #f1f5f9;
-  --border: #e2e8f0;
-  --text: #0f172a;
-  --text-muted: #475569;
-  --accent: #0f766e;
-  --accent-foreground: #ffffff;
-}
+@layer base {
+  html {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
 
-.dark {
-  --bg: #0b1120;
-  --surface: #111827;
-  --surface-muted: #1e293b;
-  --border: #273449;
-  --text: #f8fafc;
-  --text-muted: #94a3b8;
-  --accent: #14b8a6;
-  --accent-foreground: #042f2e;
-}
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-body);
+    font-family: var(--font-sans);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
 
-body {
-  background-color: var(--bg);
-  color: var(--text);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  ::selection {
+    background-color: var(--color-timeline-thinking);
+    color: var(--color-ink);
+  }
+
+  /* Hairline-only depth: keep the warm cream scroll surfaces. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-hairline-strong) transparent;
+  }
+
+  kbd {
+    font-family: var(--font-mono);
+  }
 }

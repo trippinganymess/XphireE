@@ -146,7 +146,7 @@ function SummaryChips({
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <span className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+      <span className="text-caption-uppercase text-muted">
         {label}
       </span>
       {values.map((value, index) => (
@@ -301,7 +301,7 @@ export function TargetProfilesSection() {
       <CardHeader className="flex-row items-start justify-between gap-3">
         <div>
           <CardTitle>Target profiles</CardTitle>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-body-sm text-muted">
             Each target defines the titles, industries, locations, exclusions,
             and scoring weights used to score opportunities.
           </p>
@@ -323,11 +323,11 @@ export function TargetProfilesSection() {
         {editing ? (
           <form
             onSubmit={handleSubmit}
-            className="flex flex-col gap-4 rounded-md border border-teal-200 bg-teal-50/30 p-3"
+            className="flex flex-col gap-4 rounded-md border border-hairline-strong bg-canvas-soft p-4"
             noValidate
           >
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-slate-900">
+              <h3 className="text-title-sm text-ink">
                 {editing.mode === "create"
                   ? "New target profile"
                   : "Edit target profile"}
@@ -466,7 +466,7 @@ export function TargetProfilesSection() {
             />
 
             {fieldErrors.scoring_weights ? (
-              <p role="alert" className="text-[11px] text-rose-700">
+              <p role="alert" className="text-caption text-semantic-error">
                 {fieldErrors.scoring_weights}
               </p>
             ) : null}
@@ -492,7 +492,7 @@ export function TargetProfilesSection() {
         ) : null}
 
         {loading ? (
-          <p role="status" className="text-sm text-slate-500">
+          <p role="status" className="text-body-sm text-muted">
             Loading target profiles…
           </p>
         ) : loadError ? (
@@ -510,11 +510,11 @@ export function TargetProfilesSection() {
             </div>
           </div>
         ) : targets.length === 0 ? (
-          <div className="rounded-md border border-dashed border-slate-300 px-4 py-8 text-center">
-            <p className="text-sm font-medium text-slate-600">
+          <div className="rounded-md border border-dashed border-hairline-strong px-4 py-8 text-center">
+            <p className="text-body-md font-medium text-body">
               No target profiles yet
             </p>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-body-sm text-muted-soft">
               Create one to tell discovery and scoring what you are looking
               for.
             </p>
@@ -529,16 +529,16 @@ export function TargetProfilesSection() {
               return (
                 <li
                   key={target.id}
-                  className="rounded-md border border-slate-200 p-3"
+                  className="rounded-md border border-hairline p-4"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-semibold text-slate-900">
+                        <p className="text-title-sm text-ink">
                           {target.label}
                         </p>
                         <Badge variant={weightsValid ? "active" : "missing"}>
-                          Weights {weightsTotal}%
+                          Weights <span className="font-mono text-code">{weightsTotal}%</span>
                         </Badge>
                         {target.remote_policy ? (
                           <Badge>{target.remote_policy}</Badge>
@@ -613,7 +613,7 @@ export function TargetProfilesSection() {
                   </div>
 
                   {confirmDeleteId === target.id ? (
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900">
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-semantic-error/30 bg-semantic-error/10 px-3 py-2 text-body-sm text-semantic-error">
                       <span>Delete “{target.label}”?</span>
                       <div className="flex gap-2">
                         <Button

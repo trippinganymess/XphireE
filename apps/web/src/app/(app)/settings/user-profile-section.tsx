@@ -231,7 +231,7 @@ export function UserProfileSection() {
       <CardHeader className="flex-row items-start justify-between gap-3">
         <div>
           <CardTitle>Your profile</CardTitle>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-body-sm text-muted">
             Used by scoring, dossiers, and grounded drafting. Fields left empty
             stay empty — nothing is invented.
           </p>
@@ -242,7 +242,7 @@ export function UserProfileSection() {
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {loading ? (
-          <p role="status" className="text-sm text-slate-500">
+          <p role="status" className="text-body-sm text-muted">
             Loading your profile…
           </p>
         ) : loadError ? (
@@ -297,6 +297,7 @@ export function UserProfileSection() {
                 list="profile-timezone-options"
                 hint="IANA time zone used for business hours and scheduled sends."
                 value={form.timezone}
+                className="font-mono text-code"
                 error={fieldErrors.timezone}
                 onChange={(event) => {
                   updateForm({ timezone: event.target.value });
@@ -405,7 +406,7 @@ export function UserProfileSection() {
             </div>
 
             {confirmDelete ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-semantic-error/30 bg-semantic-error/10 px-3 py-2 text-body-sm text-semantic-error">
                 <span>
                   Delete this profile? Target profiles are not affected.
                 </span>

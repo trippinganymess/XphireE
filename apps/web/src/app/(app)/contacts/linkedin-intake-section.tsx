@@ -9,7 +9,6 @@ import {
   type FormEvent,
 } from "react";
 import { FileUp, Link2, RefreshCw } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Textarea } from "@/components/ui/input";
@@ -36,10 +35,14 @@ interface ProfileFieldErrors {
 
 const LIST_COLUMNS = ["Person", "Title", "LinkedIn profile"] as const;
 
+const labelClassName = "text-caption font-medium text-body";
+const hintClassName = "text-caption leading-relaxed text-muted";
+const fieldErrorClassName = "text-caption text-semantic-error";
+
 const feedbackClassName = (tone: "success" | "error") =>
   tone === "success"
-    ? "rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800"
-    : "rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800";
+    ? "rounded-md border border-semantic-success/30 bg-semantic-success/10 px-3 py-2 text-caption text-semantic-success"
+    : "rounded-md border border-semantic-error/30 bg-semantic-error/10 px-3 py-2 text-caption text-semantic-error";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -292,12 +295,26 @@ export function LinkedInIntakeSection() {
   const csvBusy = submittingKind === "connections_csv";
 
   return (
-    <>
-      <div className="grid gap-4 lg:grid-cols-2">
+    <section aria-labelledby="linkedin-intake-heading" className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 id="linkedin-intake-heading" className="text-title-md text-ink">
+            LinkedIn intake
+          </h2>
+          <p className="mt-0.5 text-caption text-muted">
+            Add one person by profile URL, or import an exported Connections.csv.
+          </p>
+        </div>
+        <span className="rounded-full border border-hairline bg-canvas-soft px-2.5 py-1 font-mono text-code text-muted">
+          manual · csv
+        </span>
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Link2 className="h-4 w-4 text-teal-700" aria-hidden />
+              <Link2 className="h-4 w-4 text-primary" aria-hidden />
               Add by LinkedIn profile
             </CardTitle>
           </CardHeader>
@@ -306,12 +323,12 @@ export function LinkedInIntakeSection() {
               onSubmit={handleProfileSubmit}
               noValidate
               aria-busy={profileBusy}
-              className="flex flex-col gap-3"
+              className="flex flex-col gap-4"
             >
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor="linkedin-profile-url"
-                  className="text-xs font-medium text-slate-700"
+                  className={labelClassName}
                 >
                   LinkedIn profile URL <span aria-hidden="true">*</span>
                   <span className="sr-only">(required)</span>
@@ -334,22 +351,22 @@ export function LinkedInIntakeSection() {
                   aria-invalid={profileFieldErrors.url !== undefined}
                   aria-describedby="linkedin-profile-url-hint linkedin-profile-url-error"
                 />
-                <p id="linkedin-profile-url-hint" className="text-[11px] leading-relaxed text-slate-500">
+                <p id="linkedin-profile-url-hint" className={hintClassName}>
                   Paste the person&apos;s profile URL yourself. No LinkedIn
                   access is used — nothing is fetched from LinkedIn.
                 </p>
                 {profileFieldErrors.url !== undefined ? (
-                  <p id="linkedin-profile-url-error" role="alert" className="text-[11px] text-rose-700">
+                  <p id="linkedin-profile-url-error" role="alert" className={fieldErrorClassName}>
                     {profileFieldErrors.url}
                   </p>
                 ) : null}
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="flex flex-col gap-1">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
                   <label
                     htmlFor="linkedin-full-name"
-                    className="text-xs font-medium text-slate-700"
+                    className={labelClassName}
                   >
                     Full name <span aria-hidden="true">*</span>
                     <span className="sr-only">(required)</span>
@@ -371,17 +388,17 @@ export function LinkedInIntakeSection() {
                     aria-describedby="linkedin-full-name-error"
                   />
                   {profileFieldErrors.fullName !== undefined ? (
-                    <p id="linkedin-full-name-error" role="alert" className="text-[11px] text-rose-700">
+                    <p id="linkedin-full-name-error" role="alert" className={fieldErrorClassName}>
                       {profileFieldErrors.fullName}
                     </p>
                   ) : null}
                 </div>
-                <div className="flex flex-col gap-1">
+                <div className="flex flex-col gap-1.5">
                   <label
                     htmlFor="linkedin-title"
-                    className="text-xs font-medium text-slate-700"
+                    className={labelClassName}
                   >
-                    Title <span className="font-normal text-slate-500">(optional)</span>
+                    Title <span className="font-normal text-muted">(optional)</span>
                   </label>
                   <Input
                     id="linkedin-title"
@@ -396,12 +413,12 @@ export function LinkedInIntakeSection() {
                 </div>
               </div>
 
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor="linkedin-notes"
-                  className="text-xs font-medium text-slate-700"
+                  className={labelClassName}
                 >
-                  Notes <span className="font-normal text-slate-500">(optional)</span>
+                  Notes <span className="font-normal text-muted">(optional)</span>
                 </label>
                 <Textarea
                   id="linkedin-notes"
@@ -435,7 +452,7 @@ export function LinkedInIntakeSection() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <FileUp className="h-4 w-4 text-teal-700" aria-hidden />
+              <FileUp className="h-4 w-4 text-primary" aria-hidden />
               Import Connections.csv
             </CardTitle>
           </CardHeader>
@@ -444,15 +461,15 @@ export function LinkedInIntakeSection() {
               onSubmit={handleCsvSubmit}
               noValidate
               aria-busy={csvBusy}
-              className="flex flex-col gap-3"
+              className="flex flex-col gap-4"
             >
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor="linkedin-csv-file"
-                  className="text-xs font-medium text-slate-700"
+                  className={labelClassName}
                 >
                   Connections.csv file{" "}
-                  <span className="font-normal text-slate-500">(optional)</span>
+                  <span className="font-normal text-muted">(optional)</span>
                 </label>
                 <Input
                   key={csvFileInputKey}
@@ -465,14 +482,14 @@ export function LinkedInIntakeSection() {
                   aria-describedby="linkedin-csv-hint"
                 />
                 {csvFileName !== null ? (
-                  <p className="text-[11px] text-slate-500">Loaded: {csvFileName}</p>
+                  <p className="font-mono text-code text-muted">Loaded: {csvFileName}</p>
                 ) : null}
               </div>
 
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor="linkedin-csv-text"
-                  className="text-xs font-medium text-slate-700"
+                  className={labelClassName}
                 >
                   CSV text <span aria-hidden="true">*</span>
                   <span className="sr-only">(required)</span>
@@ -487,12 +504,12 @@ export function LinkedInIntakeSection() {
                   placeholder={
                     "First Name,Last Name,URL,Company,Position\nJane,Doe,https://www.linkedin.com/in/jane-doe,Acme,Head of Product"
                   }
-                  className="font-mono text-xs"
+                  className="min-h-40 font-mono text-code"
                   rows={6}
                   spellCheck={false}
                   aria-describedby="linkedin-csv-hint"
                 />
-                <p id="linkedin-csv-hint" className="text-[11px] leading-relaxed text-slate-500">
+                <p id="linkedin-csv-hint" className={hintClassName}>
                   Your LinkedIn Connections export (download it from LinkedIn —
                   no LinkedIn access is used here). Rows without a usable
                   LinkedIn profile URL are skipped.
@@ -523,7 +540,9 @@ export function LinkedInIntakeSection() {
           <div className="flex flex-wrap items-center gap-2">
             <CardTitle>Imported LinkedIn contacts</CardTitle>
             {!isLoadingList && listError === null ? (
-              <Badge>{contacts.length} imported</Badge>
+              <span className="inline-flex items-center rounded-full border border-hairline bg-canvas-soft px-2.5 py-1 font-mono text-code text-muted">
+                {contacts.length} imported
+              </span>
             ) : null}
           </div>
           <Button
@@ -539,12 +558,12 @@ export function LinkedInIntakeSection() {
         </CardHeader>
         <CardContent className="p-0">
           {isLoadingList ? (
-            <p role="status" className="px-4 py-10 text-center text-sm text-slate-500">
+            <p role="status" className="px-5 py-12 text-center text-body-sm text-muted">
               Loading imported contacts…
             </p>
           ) : listError !== null ? (
-            <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
-              <p role="alert" className="max-w-md text-sm text-rose-700">
+            <div className="flex flex-col items-center gap-3 px-5 py-12 text-center">
+              <p role="alert" className="max-w-md text-body-sm text-semantic-error">
                 {listError}
               </p>
               <Button type="button" variant="outline" size="sm" onClick={refreshList}>
@@ -552,17 +571,21 @@ export function LinkedInIntakeSection() {
               </Button>
             </div>
           ) : contacts.length === 0 ? (
-            <p className="px-4 py-10 text-center text-sm text-slate-500">
+            <p className="px-5 py-12 text-center text-body-sm text-muted">
               No LinkedIn contacts imported yet. Add a profile or import your
               Connections.csv above — what you add will appear here.
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
+              <table className="w-full min-w-[720px] text-left">
+                <thead className="bg-canvas-soft">
+                  <tr className="border-y border-hairline">
                     {LIST_COLUMNS.map((column) => (
-                      <th key={column} scope="col" className="px-3 py-2 font-semibold">
+                      <th
+                        key={column}
+                        scope="col"
+                        className="px-5 py-2.5 text-caption-uppercase uppercase text-muted"
+                      >
                         {column}
                       </th>
                     ))}
@@ -572,23 +595,28 @@ export function LinkedInIntakeSection() {
                   {contacts.map((contact) => {
                     const href = safeHttpUrl(contact.linkedinUrl);
                     return (
-                      <tr key={contact.id} className="border-b border-slate-100 align-top">
-                        <td className="px-3 py-2 font-medium text-slate-900">
+                      <tr
+                        key={contact.id}
+                        className="border-b border-hairline-soft align-top transition-colors last:border-0 hover:bg-canvas-soft"
+                      >
+                        <td className="px-5 py-3 text-title-sm text-ink">
                           {contact.fullName ?? "Unnamed contact"}
                         </td>
-                        <td className="px-3 py-2 text-slate-700">{contact.title ?? "—"}</td>
-                        <td className="max-w-64 break-all px-3 py-2">
+                        <td className="px-5 py-3 text-body-sm text-body">
+                          {contact.title ?? "—"}
+                        </td>
+                        <td className="max-w-72 px-5 py-3">
                           {href !== null ? (
                             <a
                               href={href}
                               target="_blank"
                               rel="noreferrer"
-                              className="text-teal-700 underline hover:text-teal-800"
+                              className="font-mono text-code break-all text-ink underline decoration-hairline-strong underline-offset-4 transition-colors hover:text-primary hover:decoration-primary"
                             >
                               {href}
                             </a>
                           ) : (
-                            <span className="text-slate-500">—</span>
+                            <span className="font-mono text-code text-muted-soft">—</span>
                           )}
                         </td>
                       </tr>
@@ -600,6 +628,6 @@ export function LinkedInIntakeSection() {
           )}
         </CardContent>
       </Card>
-    </>
+    </section>
   );
 }

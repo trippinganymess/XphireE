@@ -76,7 +76,7 @@ async function seedDemo(db: Database, ownerEmail: string): Promise<void> {
   const expiresAt = new Date(now.getTime() + 30 * millisecondsPerDay);
 
   await db.transaction(async (tx) => {
-    await tx.insert(workspaces).values({ slug: defaultWorkspaceSlug, name: "Opportunity OS" })
+    await tx.insert(workspaces).values({ slug: defaultWorkspaceSlug, name: "PhantomX" })
       .onConflictDoNothing({ target: workspaces.slug });
     const { id: workspaceId } = requireSeedRow(await tx.query.workspaces.findFirst({
       where: eq(workspaces.slug, defaultWorkspaceSlug),
@@ -290,13 +290,13 @@ async function main(): Promise<void> {
   const pool = createPool();
   try {
     await seedDemo(createDb(pool), ownerEmail);
-    console.info("Opportunity OS demo data seeded.");
+    console.info("PhantomX demo data seeded.");
   } finally {
     await pool.end();
   }
 }
 
 main().catch((error: unknown) => {
-  console.error("Unable to seed Opportunity OS demo data.", error);
+  console.error("Unable to seed PhantomX demo data.", error);
   process.exitCode = 1;
 });

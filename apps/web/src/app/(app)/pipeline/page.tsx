@@ -9,7 +9,7 @@ import { auth } from "@/lib/auth";
 import { PipelineBoard } from "./pipeline-board";
 
 const linkClassName =
-  "inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-800 hover:bg-slate-50";
+  "inline-flex h-10 items-center gap-1.5 rounded-md border border-hairline-strong bg-surface-card px-[17px] text-button text-ink transition-colors hover:bg-canvas-soft";
 
 export default async function PipelinePage() {
   const session = await auth();
@@ -21,27 +21,27 @@ export default async function PipelinePage() {
     .reduce((total, stage) => total + stage.count, 0);
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="flex flex-col gap-5">
+      <div className="flex items-start justify-between gap-4">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Kanban className="h-5 w-5 text-teal-700" aria-hidden />
-            <h1 className="text-xl font-semibold tracking-tight text-slate-900">Pipeline</h1>
+          <div className="flex items-center gap-2.5">
+            <Kanban className="h-5 w-5 text-primary" aria-hidden />
+            <h1 className="text-display-md text-ink">Pipeline</h1>
             <Badge variant="active">Live workspace data</Badge>
           </div>
-          <p className="mt-1 max-w-2xl text-sm text-slate-600">
+          <p className="mt-1.5 max-w-2xl text-body-sm text-body">
             {pipeline.opportunities.length === 0
               ? "Every opportunity in this workspace, grouped by pipeline stage."
               : `${pipeline.opportunities.length} opportunities in this workspace — ${activeCount} still active across the first six stages.`}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex shrink-0 gap-2">
           <Link href="/today" className={linkClassName}>
-            <CalendarCheck2 className="h-3.5 w-3.5" aria-hidden />
+            <CalendarCheck2 className="h-4 w-4" aria-hidden />
             Today
           </Link>
           <Link href="/discover" className={linkClassName}>
-            <Compass className="h-3.5 w-3.5" aria-hidden />
+            <Compass className="h-4 w-4" aria-hidden />
             Discover
           </Link>
         </div>
@@ -53,12 +53,12 @@ export default async function PipelinePage() {
             <CardTitle>No opportunities yet</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col items-start gap-3">
-            <p className="text-sm leading-relaxed text-slate-600">
+            <p className="text-body-sm text-body">
               Import a posting URL or CSV on Discover. Imported opportunities appear here in the
               New stage, scoped to this workspace.
             </p>
             <Link href="/discover"
-              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-teal-700 px-3.5 text-sm font-medium text-white hover:bg-teal-800">
+              className="inline-flex h-10 items-center gap-1.5 rounded-md bg-primary px-[18px] text-button text-on-primary transition-colors hover:bg-primary-active">
               <Compass className="h-4 w-4" aria-hidden />
               Find opportunities
             </Link>

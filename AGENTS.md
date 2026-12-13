@@ -31,3 +31,8 @@
 6. **No Unprovenanced Claims:** Every dossier fact, score reason, and email sentence claim must reference real `evidence_id`s with all 7 provenance fields; missing attributes belong in `unknown`.
 7. **No Duplicate Entities or Sends:** Enforce deterministic `canonical_domain`, `dedupe_key`, and outbound `idempotency_key` upserts.
 8. **No Multi-Tenant Debt:** Every domain table requires `workspace_id`, `created_at`, and `updated_at`.
+
+## Design system
+- Follow DESIGN.md at the repository root for all UI work: layout, color, type, spacing and components.
+- Use its tokens through the exported theme (Tailwind classes or CSS variables). Never hard-code hex, px or font values.
+- Before finishing UI work, check the result against DESIGN.md.

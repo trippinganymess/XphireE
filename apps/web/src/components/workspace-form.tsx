@@ -2,10 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, type ButtonProps } from "@/components/ui/button";
 
 export function WorkspaceForm({
-  endpoint, button, children, fields, extra, reset = false,
+  endpoint, button, children, fields, extra, reset = false, variant = "default",
 }: {
   endpoint: string;
   button: string;
@@ -13,6 +13,7 @@ export function WorkspaceForm({
   fields?: Record<string, "text" | "boolean">;
   extra?: Record<string, string | number | boolean>;
   reset?: boolean;
+  variant?: ButtonProps["variant"];
 }) {
   const router = useRouter();
   const [error, setError] = useState("");
@@ -56,11 +57,11 @@ export function WorkspaceForm({
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col items-start gap-2">
+    <form onSubmit={submit} className="flex flex-col items-start gap-2.5">
       {children}
-      <Button type="submit" size="sm" disabled={busy}>{busy ? "Saving…" : button}</Button>
-      {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
-      {saved && <p role="status" className="text-xs text-teal-700">Saved</p>}
+      <Button type="submit" size="sm" variant={variant} disabled={busy}>{busy ? "Saving…" : button}</Button>
+      {error && <p role="alert" className="text-caption text-semantic-error">{error}</p>}
+      {saved && <p role="status" className="text-caption text-semantic-success">Saved</p>}
     </form>
   );
 }

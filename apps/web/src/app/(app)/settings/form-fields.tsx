@@ -30,7 +30,7 @@ export function TextField({
 
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-xs font-medium text-slate-700">
+      <label htmlFor={id} className="text-caption font-medium text-ink">
         {label}
       </label>
       <Input
@@ -41,12 +41,12 @@ export function TextField({
         {...props}
       />
       {hint ? (
-        <p id={hintId} className="text-[11px] text-slate-500">
+        <p id={hintId} className="text-caption text-muted">
           {hint}
         </p>
       ) : null}
       {error ? (
-        <p id={errorId} role="alert" className="text-[11px] text-rose-700">
+        <p id={errorId} role="alert" className="text-caption text-semantic-error">
           {error}
         </p>
       ) : null}
@@ -75,7 +75,7 @@ export function TextareaField({
 
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-xs font-medium text-slate-700">
+      <label htmlFor={id} className="text-caption font-medium text-ink">
         {label}
       </label>
       <Textarea
@@ -86,12 +86,12 @@ export function TextareaField({
         {...props}
       />
       {hint ? (
-        <p id={hintId} className="text-[11px] text-slate-500">
+        <p id={hintId} className="text-caption text-muted">
           {hint}
         </p>
       ) : null}
       {error ? (
-        <p id={errorId} role="alert" className="text-[11px] text-rose-700">
+        <p id={errorId} role="alert" className="text-caption text-semantic-error">
           {error}
         </p>
       ) : null}
@@ -118,10 +118,10 @@ export function ListField({
 }) {
   return (
     <fieldset id={id} className="flex flex-col gap-2">
-      <legend className="text-xs font-medium text-slate-700">{label}</legend>
-      {hint ? <p className="text-[11px] text-slate-500">{hint}</p> : null}
+      <legend className="text-caption font-medium text-ink">{label}</legend>
+      {hint ? <p className="text-caption text-muted">{hint}</p> : null}
       {values.length === 0 ? (
-        <p className="text-[11px] text-slate-400">No items yet.</p>
+        <p className="text-caption text-muted-soft">No items yet.</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {values.map((value, index) => (
@@ -175,9 +175,9 @@ export function Alert({
   className?: string;
 }) {
   const styles: Record<"success" | "error" | "info", string> = {
-    success: "border-emerald-200 bg-emerald-50 text-emerald-900",
-    error: "border-rose-200 bg-rose-50 text-rose-900",
-    info: "border-sky-200 bg-sky-50 text-sky-900"
+    success: "border-semantic-success/30 bg-semantic-success/10 text-semantic-success",
+    error: "border-semantic-error/30 bg-semantic-error/10 text-semantic-error",
+    info: "border-hairline bg-canvas-soft text-body"
   };
 
   return (
@@ -185,7 +185,7 @@ export function Alert({
       role={variant === "error" ? "alert" : "status"}
       aria-live={variant === "success" ? "polite" : undefined}
       className={cn(
-        "rounded-md border px-3 py-2 text-xs",
+        "rounded-md border px-3 py-2 text-body-sm",
         styles[variant],
         className
       )}

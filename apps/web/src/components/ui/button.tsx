@@ -3,20 +3,23 @@ import type { ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
+  "inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md text-button font-medium transition-colors focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas focus-visible:outline-none disabled:pointer-events-none disabled:opacity-45",
   {
     variants: {
       variant: {
-        default: "bg-teal-700 text-white hover:bg-teal-800",
-        secondary: "bg-slate-100 text-slate-900 hover:bg-slate-200 border border-slate-200",
-        outline: "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50",
-        destructive: "bg-rose-600 text-white hover:bg-rose-700",
-        ghost: "text-slate-700 hover:bg-slate-100"
+        // button-primary — Cursor Orange stays scarce: one primary action per view.
+        default: "bg-primary text-on-primary hover:bg-primary-active",
+        secondary:
+          "border border-hairline-strong bg-surface-card text-ink hover:bg-canvas-soft",
+        outline:
+          "border border-hairline-strong bg-transparent text-ink hover:bg-surface-card",
+        destructive: "bg-semantic-error text-on-primary hover:opacity-90",
+        ghost: "text-body hover:bg-surface-strong hover:text-ink"
       },
       size: {
-        default: "h-9 px-3.5 py-2",
-        sm: "h-8 px-2.5 text-xs",
-        lg: "h-10 px-5"
+        default: "h-10 px-[18px]",
+        sm: "h-8 px-3 text-caption",
+        lg: "h-11 px-5"
       }
     },
     defaultVariants: {

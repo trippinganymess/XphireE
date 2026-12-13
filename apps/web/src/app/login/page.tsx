@@ -40,38 +40,40 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
-      <div className="w-full max-w-md">
-        <div className="mb-4 flex items-center justify-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-teal-700 text-white">
+    <main className="flex min-h-screen items-center justify-center bg-canvas px-8 py-12">
+      <div className="w-full max-w-[420px]">
+        <div className="mb-6 flex items-center justify-center gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-md bg-primary text-on-primary">
             <ShieldCheck className="h-4 w-4" aria-hidden />
           </div>
           <div>
-            <p className="text-sm font-semibold leading-tight text-slate-900">
-              Opportunity OS
+            <p className="text-title-sm leading-tight text-ink">
+              PhantomX
             </p>
-            <p className="text-[11px] text-slate-500">Evidence-first OSINT</p>
+            <p className="mt-0.5 text-caption-uppercase text-muted">Evidence-first OSINT</p>
           </div>
         </div>
 
         <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
+          <CardHeader className="gap-2">
+            <div className="flex items-center justify-between gap-2">
               <CardTitle>Sign in</CardTitle>
               <Badge>Local workspace</Badge>
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="text-caption text-muted">
               Uses the server-configured{" "}
-              <span className="font-mono">AUTH_LOCAL_EMAIL</span> and{" "}
-              <span className="font-mono">AUTH_LOCAL_PASSWORD</span> credentials.
+              <code className="rounded-xs border border-hairline bg-canvas-soft px-1.5 py-0.5 font-mono text-code text-ink">AUTH_LOCAL_EMAIL</code>{" "}
+              and{" "}
+              <code className="rounded-xs border border-hairline bg-canvas-soft px-1.5 py-0.5 font-mono text-code text-ink">AUTH_LOCAL_PASSWORD</code>{" "}
+              credentials.
             </p>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleSubmit} className="flex flex-col gap-3" noValidate>
-              <div className="flex flex-col gap-1">
+            <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
+              <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor="email"
-                  className="text-xs font-medium text-slate-700"
+                  className="text-caption font-medium text-ink"
                 >
                   Email
                 </label>
@@ -87,10 +89,10 @@ export default function LoginPage() {
                 />
               </div>
 
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor="password"
-                  className="text-xs font-medium text-slate-700"
+                  className="text-caption font-medium text-ink"
                 >
                   Password
                 </label>
@@ -109,7 +111,7 @@ export default function LoginPage() {
               {error !== null ? (
                 <p
                   role="alert"
-                  className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800"
+                  className="rounded-md border border-semantic-error/30 bg-semantic-error/10 px-3 py-2 text-caption text-semantic-error"
                 >
                   {error}
                 </p>

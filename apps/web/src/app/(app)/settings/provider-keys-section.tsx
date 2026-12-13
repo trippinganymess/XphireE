@@ -195,10 +195,10 @@ export function ProviderKeysSection() {
   return (
     <section id="provider-keys" className="flex flex-col gap-3">
       <div>
-        <h2 className="text-base font-semibold tracking-tight text-slate-900">
+        <h2 className="text-title-md text-ink">
           Provider API keys
         </h2>
-        <p className="mt-1 max-w-3xl text-xs leading-relaxed text-slate-500">
+        <p className="mt-1 max-w-3xl text-body-sm leading-relaxed text-muted">
           Keys saved here are encrypted at rest and scoped to this workspace.
           Saved values override server environment fallbacks, and existing
           secrets are never sent back to the browser.
@@ -208,7 +208,7 @@ export function ProviderKeysSection() {
       {loading ? (
         <Card>
           <CardContent>
-            <p role="status" className="text-sm text-slate-500">
+            <p role="status" className="text-body-sm text-muted">
               Loading provider credentials…
             </p>
           </CardContent>
@@ -232,7 +232,7 @@ export function ProviderKeysSection() {
       ) : (
         groups.map(({ category, items }) => (
           <div key={category} className="flex flex-col gap-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <h3 className="text-caption-uppercase text-muted">
               {CATEGORY_LABELS[category]}
             </h3>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -244,7 +244,7 @@ export function ProviderKeysSection() {
                     <CardHeader className="flex-row items-start justify-between gap-2">
                       <div className="min-w-0">
                         <CardTitle>{provider.name}</CardTitle>
-                        <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                        <p className="mt-1 text-caption leading-relaxed text-muted">
                           {provider.description}
                         </p>
                       </div>
@@ -267,7 +267,7 @@ export function ProviderKeysSection() {
                               <div key={field.key} className="flex flex-col gap-1">
                                 <label
                                   htmlFor={inputId}
-                                  className="text-xs font-medium text-slate-700"
+                                  className="text-caption font-medium text-ink"
                                 >
                                   {field.label}
                                 </label>
@@ -298,8 +298,9 @@ export function ProviderKeysSection() {
                                   }
                                   autoComplete="off"
                                   spellCheck={false}
+                                  className="font-mono text-code"
                                 />
-                                <p className="text-[11px] leading-relaxed text-slate-500">
+                                <p className="text-caption leading-relaxed text-muted">
                                   {sourceHelp(provider, index)}
                                 </p>
                               </div>
@@ -308,7 +309,7 @@ export function ProviderKeysSection() {
                         </div>
 
                         {provider.error ? (
-                          <p className="text-[11px] text-rose-700">
+                          <p className="text-caption text-semantic-error">
                             {provider.error}
                           </p>
                         ) : null}
@@ -318,8 +319,8 @@ export function ProviderKeysSection() {
                             role={notice.kind === "error" ? "alert" : "status"}
                             className={
                               notice.kind === "error"
-                                ? "text-[11px] text-rose-700"
-                                : "text-[11px] text-teal-700"
+                                ? "text-caption text-semantic-error"
+                                : "text-caption font-medium text-semantic-success"
                             }
                           >
                             {notice.text}

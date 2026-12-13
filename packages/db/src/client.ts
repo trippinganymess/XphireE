@@ -14,7 +14,7 @@ export function createPool(connectionString?: string): Pool {
 
   if (defaultPool) return defaultPool;
   if (!process.env.DATABASE_URL) {
-    throw new Error("DATABASE_URL is required to connect to Opportunity OS PostgreSQL");
+    throw new Error("DATABASE_URL is required to connect to PhantomX PostgreSQL");
   }
 
   defaultPool = new Pool({ connectionString: process.env.DATABASE_URL });

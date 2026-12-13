@@ -138,11 +138,11 @@ export function ScoringWeightsField({
       : `Total: ${total}% — remove ${Math.abs(difference)} to reach 100%.`;
 
   return (
-    <fieldset className="flex flex-col gap-3 rounded-md border border-slate-200 bg-slate-50/50 p-3">
-      <legend className="px-1 text-xs font-semibold text-slate-700">
+    <fieldset className="flex flex-col gap-3 rounded-md border border-hairline bg-canvas-soft p-4">
+      <legend className="px-1 text-caption-uppercase uppercase text-muted">
         Scoring weights
       </legend>
-      <p className="text-[11px] text-slate-500">
+      <p className="text-caption text-muted">
         All seven deterministic features must add up to 100%.
       </p>
 
@@ -151,7 +151,7 @@ export function ScoringWeightsField({
           <div key={field.key} className="flex flex-col gap-1">
             <label
               htmlFor={`${idPrefix}-${field.key}`}
-              className="text-xs font-medium text-slate-700"
+              className="text-caption font-medium text-ink"
             >
               {field.label}
             </label>
@@ -163,7 +163,7 @@ export function ScoringWeightsField({
                 max={100}
                 step="any"
                 inputMode="decimal"
-                className="w-24"
+                className="w-24 font-mono text-code"
                 value={Number.isFinite(value[field.key]) ? value[field.key] : 0}
                 aria-invalid={valid ? undefined : true}
                 onChange={(event) => {
@@ -174,9 +174,9 @@ export function ScoringWeightsField({
                   onChange({ ...value, [field.key]: next });
                 }}
               />
-              <span className="text-xs text-slate-500">%</span>
+              <span className="font-mono text-code text-muted">%</span>
             </div>
-            <p className="text-[11px] text-slate-400">{field.hint}</p>
+            <p className="text-caption text-muted-soft">{field.hint}</p>
           </div>
         ))}
       </div>
@@ -185,10 +185,10 @@ export function ScoringWeightsField({
         role="status"
         aria-live="polite"
         className={cn(
-          "flex flex-wrap items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium",
+          "flex flex-wrap items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-body-sm font-medium",
           valid
-            ? "bg-emerald-50 text-emerald-800"
-            : "bg-amber-50 text-amber-900"
+            ? "bg-semantic-success/10 text-semantic-success"
+            : "bg-surface-strong text-ink"
         )}
       >
         <span>{feedback}</span>

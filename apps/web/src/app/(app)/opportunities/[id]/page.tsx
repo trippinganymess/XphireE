@@ -13,6 +13,14 @@ import { DraftPanel } from "./draft-panel";
 import { PeopleSearchPanel } from "./people-search-panel";
 import { DossierPanel, EvidenceFact, externalSource, ResearchForm } from "./research-panel";
 
+const selectClassName =
+  "h-11 w-full rounded-md border border-hairline-strong bg-surface-card px-3 text-body-sm text-ink transition-colors focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:outline-none";
+
+function sourceHost(value?: string | null) {
+  const href = externalSource(value);
+  return href ? new URL(href).host : null;
+}
+
 export default async function OpportunityPage({
   params,
   searchParams
@@ -40,32 +48,59 @@ export default async function OpportunityPage({
   const href = externalSource(view.opportunity.canonicalUrl);
 
   return (
-    <div className="flex flex-col gap-4">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <Link href="/pipeline" className="text-sm text-teal-700 underline">Pipeline</Link>
-          <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900">{view.opportunity.title}</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            {view.company.name} {href && <>· <a href={href} target="_blank" rel="noreferrer" className="text-teal-700 underline">Open listing</a></>}
+    <div className="flex flex-col gap-5">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-caption text-muted">
+            <Link href="/pipeline" className="text-ink underline decoration-hairline-strong underline-offset-4 transition-colors hover:text-primary">
+              Pipeline
+            </Link>
+            <span aria-hidden className="text-hairline-strong">/</span>
+            <span className="truncate">{view.company.name}</span>
+          </nav>
+          <h1 className="mt-2 max-w-3xl text-display-md text-ink">{view.opportunity.title}</h1>
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-body-sm text-body">
+            <span>{view.company.name}</span>
+            {href && <>
+              <span aria-hidden className="text-hairline-strong">·</span>
+              <a href={href} target="_blank" rel="noreferrer" className="text-ink underline decoration-hairline-strong underline-offset-4 transition-colors hover:text-primary">
+                Open listing
+              </a>
+              <span className="font-mono text-code text-muted">{sourceHost(view.opportunity.canonicalUrl)}</span>
+            </>}
           </p>
         </div>
-        {href && <WorkspaceForm endpoint={`/api/opportunities/${id.data}/watch`}
-          button={watch?.enabled ? "Stop watching" : "Watch listing"} extra={{ enabled: watch?.enabled ? "false" : "true" }} />}
+        {href && <div className="shrink-0"><WorkspaceForm endpoint={`/api/opportunities/${id.data}/watch`}
+          button={watch?.enabled ? "Stop watching" : "Watch listing"} variant="secondary" extra={{ enabled: watch?.enabled ? "false" : "true" }} /></div>}
       </header>
-      <div className="grid items-start gap-4 xl:grid-cols-2">
+
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
         <section aria-label="Research and dossier" className="grid gap-4">
           {view.dossier && <DossierPanel dossier={view.dossier.dossier} id={view.dossier.id} version={view.dossier.version}
             opportunityId={id.data} sendGate={view.sendGate} />}
           <PeopleSearchPanel opportunityId={id.data} initialRunId={peopleRunId} />
           <ResearchForm opportunityId={id.data} candidate={candidate} />
         </section>
+
         <section aria-label="Fit and outreach" className="grid gap-4">
           <Card>
-            <CardHeader><CardTitle>Opportunity fit</CardTitle></CardHeader>
+            <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
+              <CardTitle>Opportunity fit</CardTitle>
+              <Badge variant="mock">Deterministic score</Badge>
+            </CardHeader>
             <CardContent className="grid gap-3">
-              {score && <div className="grid gap-2">
-                <p className="text-sm text-slate-800">Fit score {Math.round(score.totalScore)}/100 · Evidence coverage {Math.round(score.confidence * 100)}%</p>
-                {score.riskFlags.length > 0 && <ul className="list-inside list-disc text-sm text-slate-700">
+              {score && <div className="grid gap-3">
+                <div className="rounded-md border border-hairline bg-canvas-soft px-4 py-3">
+                  <p className="text-caption-uppercase text-muted">Score</p>
+                  <p className="mt-1 text-body-sm text-body">
+                    Fit score{" "}
+                    <span className="font-mono text-code text-ink">{Math.round(score.totalScore)}/100</span>
+                    <span aria-hidden className="mx-2 text-hairline-strong">·</span>
+                    Evidence coverage{" "}
+                    <span className="font-mono text-code text-ink">{Math.round(score.confidence * 100)}%</span>
+                  </p>
+                </div>
+                {score.riskFlags.length > 0 && <ul className="list-inside list-disc text-body-sm text-body">
                   {score.riskFlags.map((risk) => <li key={risk}>{risk}</li>)}
                 </ul>}
                 {score.reasons.length > 0 && <ul className="grid gap-2">
@@ -73,36 +108,55 @@ export default async function OpportunityPage({
                 </ul>}
               </div>}
               {targets.length > 0 ? (
-                <WorkspaceForm endpoint={`/api/opportunities/${id.data}/score`} button="Score opportunity" fields={{ targetProfileId: "text" }}>
-                  <label className="text-sm font-medium text-slate-800">
-                    Target profile{" "}
-                    <select className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm" name="targetProfileId" required>
+                <WorkspaceForm endpoint={`/api/opportunities/${id.data}/score`} button="Score opportunity" variant="secondary" fields={{ targetProfileId: "text" }}>
+                  <label className="flex w-full flex-col gap-1.5">
+                    <span className="text-caption-uppercase text-muted">Target profile</span>
+                    <select className={selectClassName} name="targetProfileId" required>
                       {targets.map((target) => <option key={target.id} value={target.id}>{target.label}</option>)}
                     </select>
                   </label>
                 </WorkspaceForm>
-              ) : <Link href="/settings" className="text-sm text-teal-700 underline">Create a target profile to score this opportunity</Link>}
-              <div className="flex flex-wrap gap-2">
+              ) : <Link href="/settings" className="text-body-sm text-ink underline decoration-hairline-strong underline-offset-4 transition-colors hover:text-primary">
+                Create a target profile to score this opportunity
+              </Link>}
+              <div className="flex flex-wrap gap-2 border-t border-hairline-soft pt-3">
                 <WorkspaceForm endpoint={`/api/opportunities/${id.data}/feedback`} button="Interested" extra={{ action: "interested" }} />
-                <WorkspaceForm endpoint={`/api/opportunities/${id.data}/feedback`} button="Poor fit" extra={{ action: "bad_fit" }} />
+                <WorkspaceForm endpoint={`/api/opportunities/${id.data}/feedback`} button="Poor fit" variant="secondary" extra={{ action: "bad_fit" }} />
               </div>
             </CardContent>
           </Card>
-          <div className="grid gap-4">
-            <h2 className="text-sm font-semibold text-slate-900">Outreach drafts <Badge variant="mock">Mock mail</Badge></h2>
+
+          <div className="grid gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-title-md text-ink">Outreach drafts</h2>
+              <Badge variant="mock">Mock mail</Badge>
+            </div>
             {drafts.map((draft) => <DraftPanel key={draft.id} draft={draft}
               sendGateReady={view.sendGate.ready && view.dossier?.id === draft.dossierId} />)}
-            {!drafts.length && <p className="text-sm text-slate-600">Create a draft once the contact dossier passes its send gate.</p>}
+            {!drafts.length && <Card><CardContent className="py-6 text-body-sm text-body">
+              Create a draft once the contact dossier passes its send gate.
+            </CardContent></Card>}
           </div>
+
           {view.evidence.length > 0 && <Card>
-            <CardHeader><CardTitle>Source evidence</CardTitle></CardHeader>
+            <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
+              <CardTitle>Source evidence</CardTitle>
+              <span className="font-mono text-code text-muted">{view.evidence.length} records</span>
+            </CardHeader>
             <CardContent>
-              <ul className="divide-y divide-slate-100">
+              <ul className="divide-y divide-hairline-soft">
                 {view.evidence.slice(0, 10).map((item) => {
                   const source = externalSource(item.sourceUrl);
-                  return <li key={item.id} className="py-2 text-sm text-slate-800">
-                    {source ? <a href={source} target="_blank" rel="noreferrer" className="text-teal-700 underline">{item.title}</a> : item.title}
-                    <p className="mt-1 text-xs text-slate-600">{item.claimSummary}</p>
+                  const host = sourceHost(item.sourceUrl);
+                  return <li key={item.id} className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                      <span className="text-body-sm font-medium text-ink">
+                        {source ? <a href={source} target="_blank" rel="noreferrer" className="underline decoration-hairline-strong underline-offset-4 transition-colors hover:text-primary">{item.title}</a> : item.title}
+                      </span>
+                      {host && <span className="font-mono text-code text-muted">{host}</span>}
+                    </div>
+                    <p className="text-caption text-body">{item.claimSummary}</p>
+                    <span className="w-fit font-mono text-code text-muted" title={item.id}>{item.id.slice(0, 8)}</span>
                   </li>;
                 })}
               </ul>
