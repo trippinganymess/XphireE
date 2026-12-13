@@ -54,9 +54,12 @@ test("persists profiles and reports missing provider credentials", async ({ page
 
   await page.getByRole("navigation").getByRole("link", { name: "Settings" }).click();
   await request.delete("/api/providers/config?providerKey=exa");
+  await expect(page.getByRole("heading", { name: "Provider health" })).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Provider health" }).click();
+  await expect(page.getByRole("heading", { name: "Provider health" })).toBeVisible();
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "API keys" }).click();
   const providerKeys = page.locator("#provider-keys");
   await expect(providerKeys.getByRole("heading", { name: "Exa" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Provider health" })).toBeVisible();
   const exa = (await (await request.get("/api/providers/health")).json()).providers;
   expect(exa).toEqual(expect.arrayContaining([
     expect.objectContaining({ key: "exa", status: "Missing Key" }),
@@ -95,6 +98,7 @@ test("saves and removes an OpenRouter key without returning the secret", async (
 
   try {
     await page.getByRole("navigation").getByRole("link", { name: "Settings" }).click();
+    await page.getByRole("link", { name: "Manage API keys" }).click();
     const providerKeys = page.locator("#provider-keys");
     const form = providerKeys.locator("form").filter({ has: page.getByLabel("OpenRouter API key") });
     const input = form.getByLabel("OpenRouter API key");

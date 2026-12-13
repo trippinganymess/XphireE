@@ -5,7 +5,7 @@ import { and, asc, eq, inArray, isNotNull, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { LocalActor } from "../auth/local-owner";
 import type { ReconciliationTx } from "../domain/opportunity-reconciliation";
-import { boardSchema, createDiscoveryPlan, discoveryRequestSchema, profileCriteria, type DiscoveryRequest } from "./discovery-plan";
+import { boardSchema, criteriaSchema, sourcesSchema, createDiscoveryPlan, discoveryRequestSchema, profileCriteria, type DiscoveryRequest } from "./discovery-plan";
 
 export { discoveryRequestSchema } from "./discovery-plan";
 
@@ -66,7 +66,11 @@ export async function readDiscoveryRun(actor: LocalActor, id: string) {
   // A single snapshot keeps the visible result list and progress counter consistent during a source commit.
   const rows = await createDb().select({
     id: discoveryRuns.id, status: discoveryRuns.status, step: discoveryRuns.step, notices: discoveryRuns.notices,
-    sourcesScanned: sql<number>`cardinality(${discoveryRuns.scannedSources})`, createdAt: discoveryRuns.createdAt,
+    effort: sql<string>`coalesce(${discoveryRuns.criteriaJson}->>'effort', 'mid')`,
+    goal: sql<number | null>`(${discoveryRuns.criteriaJson}->>'jobGoal')::int`,
+    round: sql<number>`coalesce((${discoveryRuns.criteriaJson}->>'round')::int, 1)`,
+    stopped: sql<boolean>`coalesce((${discoveryRuns.criteriaJson}->>'stopped')::boolean, false)`,
+    sourcesScanned: sql<number>`cardinality(${discoveryRuns.scannedSources}) + coalesce((${discoveryRuns.criteriaJson}->>'scanned')::int, 0)`, createdAt: discoveryRuns.createdAt,
     result: { id: discoveryResults.opportunityId, title: discoveryResults.title, companyName: discoveryResults.companyName,
       canonicalUrl: discoveryResults.canonicalUrl, source: discoveryResults.source }
   }).from(discoveryRuns).leftJoin(discoveryResults,
@@ -75,14 +79,28 @@ export async function readDiscoveryRun(actor: LocalActor, id: string) {
   const first = rows[0];
   if (!first) return null;
   const notices = [...first.notices];
-  if (first.status === "queued" && !notices.length && Date.now() - first.createdAt.getTime() > 60_000) {
+  if (first.status === "queued" && first.round === 1 && !notices.length && Date.now() - first.createdAt.getTime() > 60_000) {
     notices.push("The job is still waiting for Inngest. Check that the discovery worker is registered and running.");
   }
-  return { id: first.id, status: first.status, step: first.step, sourcesScanned: first.sourcesScanned,
+  return { id: first.id, status: first.status, step: first.step,
+    effort: first.effort, goal: first.goal, round: first.round, stopped: first.stopped, sourcesScanned: first.sourcesScanned,
     notices, results: rows.flatMap(({ result }) => result ? [result] : []) };
 }
 
-type Dispatch = (id: string, attempt: number) => Promise<unknown>;
+export async function stopDiscoveryRun(actor: LocalActor, id: string) {
+  await createDb().transaction(async (db) => {
+    const [row] = await db.select().from(discoveryRuns).where(and(scope(actor), eq(discoveryRuns.id, id))).for("update");
+    if (!row || row.status === "completed" || row.status === "failed") return;
+    const criteria = criteriaSchema.parse(row.criteriaJson);
+    if (!criteria.jobGoal) throw new DiscoveryRequestError("Only Persistent searches can be stopped.", 409);
+    await db.update(discoveryRuns).set({ status: "completed", step: "Stopped", nextDeliveryAt: null,
+      criteriaJson: { ...criteria, stopped: true } }).where(eq(discoveryRuns.id, id));
+    await auditRun(db, actor, id, "discovery.stopped", "user");
+  });
+  return readDiscoveryRun(actor, id);
+}
+
+type Dispatch = (id: string, attempt: number, round?: number) => Promise<unknown>;
 type DeliveryClaim = { id: string; attempt: number };
 
 export async function startDiscoveryRun(actor: LocalActor, input: DiscoveryRequest, dispatch: Dispatch, requestKey: string | null = null) {
@@ -99,19 +117,27 @@ export async function startDiscoveryRun(actor: LocalActor, input: DiscoveryReque
   return saved;
 }
 
-export async function beginDiscovery(id: string) {
-  await createDb().update(discoveryRuns).set({ status: "running", step: "Planning sources", notices: [],
-    nextDeliveryAt: null, deliveredAt: new Date() }).where(and(eq(discoveryRuns.id, id), eq(discoveryRuns.status, "queued")));
+export async function beginDiscovery(id: string, round = 1) {
+  const [started] = await createDb().update(discoveryRuns).set({ status: "running", step: "Planning sources", notices: [],
+    nextDeliveryAt: null, deliveredAt: new Date() }).where(and(eq(discoveryRuns.id, id), eq(discoveryRuns.status, "queued"),
+      sql`coalesce((${discoveryRuns.criteriaJson}->>'round')::int, 1) = ${round}`)).returning({ id: discoveryRuns.id });
+  if (started) return true;
+  const current = await activeDiscovery(id);
+  return !!current && (criteriaSchema.parse(current.criteriaJson).round ?? 1) === round;
 }
 
-export async function claimDiscoveryDeliveries(request?: { id: string; retryUnconfirmed?: boolean }): Promise<DeliveryClaim[]> {
+export async function claimDiscoveryDeliveries(request?: { id: string; retryUnconfirmed?: boolean; ignoreSchedule?: boolean }): Promise<DeliveryClaim[]> {
   // A specific intake replay can retry an unconfirmed receipt immediately. Recovery workers only claim due rows.
   // The short lease also recovers crashes between claiming, sending the event, and recording its receipt.
   return createDb().transaction(async (db) => {
     const due = lte(discoveryRuns.nextDeliveryAt, sql`now()`);
+    const scheduleClause = request?.ignoreSchedule
+      ? undefined
+      : request?.retryUnconfirmed
+        ? or(due, eq(discoveryRuns.step, retryScheduled))
+        : due;
     const pending = await db.select({ id: discoveryRuns.id }).from(discoveryRuns).where(and(
-      eq(discoveryRuns.status, "queued"), request ? eq(discoveryRuns.id, request.id) : undefined,
-      request?.retryUnconfirmed ? or(due, eq(discoveryRuns.step, retryScheduled)) : due))
+      eq(discoveryRuns.status, "queued"), request ? eq(discoveryRuns.id, request.id) : undefined, scheduleClause))
       .orderBy(asc(discoveryRuns.nextDeliveryAt), asc(discoveryRuns.id)).limit(25).for("update", { skipLocked: true });
     if (!pending.length) return [];
     return db.update(discoveryRuns).set({ step: dispatching, lastDeliveryAttemptAt: sql`now()`,
@@ -124,17 +150,18 @@ export async function deliverDiscovery(claim: DeliveryClaim, dispatch: Dispatch)
   const activeClaim = and(eq(discoveryRuns.id, claim.id), eq(discoveryRuns.status, "queued"), eq(discoveryRuns.step, dispatching),
     eq(discoveryRuns.deliveryAttempts, claim.attempt));
   const run = await createDb().query.discoveryRuns.findFirst({
-    where: activeClaim, columns: { workspaceId: true, userId: true, deliveredAt: true }
+    where: activeClaim, columns: { workspaceId: true, userId: true, deliveredAt: true, criteriaJson: true }
   });
   if (!run) return;
+  const round = criteriaSchema.parse(run.criteriaJson).round ?? 1;
   let confirmed = true;
   try {
-    await dispatch(claim.id, claim.attempt);
+    await dispatch(claim.id, claim.attempt, round);
   } catch {
     confirmed = false;
   }
   // An acknowledged job may be awaiting capacity or app registration. Allow more time before another event.
-  const minutes = Math.min(60, (confirmed ? 5 : 1) * 2 ** Math.min(6, claim.attempt - 1));
+  const minutes = Math.min(60, (confirmed ? 5 : 1) * 2 ** Math.min(6, Math.max(0, claim.attempt - round)));
   const notice = run.deliveredAt ? "Inngest acknowledged an earlier delivery. The worker has yet to start and automatic redelivery is scheduled." : deliveryNotice;
   await createDb().transaction(async (db) => {
     const updated = await db.update(discoveryRuns).set({
@@ -145,22 +172,72 @@ export async function deliverDiscovery(claim: DeliveryClaim, dispatch: Dispatch)
   });
 }
 
-async function endDiscovery(id: string, failed: boolean) {
-  await createDb().transaction(async (db) => {
+export interface DiscoveryCompletionResult {
+  nextRound?: number;
+  delayMs?: number;
+}
+
+const PERSISTENT_VARIANT_CYCLE = 8;
+const PERSISTENT_QUICK_ROUND_DELAY_MS = 5_000;
+
+export function nextPersistentDelayMs(round: number, emptyRounds: number): { delayMs: number; step: string } {
+  // Try all distinct search query variants quickly (and continue quickly while finding new matches)
+  // before backing off exponentially across repeated empty full cycles.
+  if (emptyRounds < PERSISTENT_VARIANT_CYCLE) {
+    return {
+      delayMs: PERSISTENT_QUICK_ROUND_DELAY_MS,
+      step: `Waiting 5s before search round ${round + 1}`
+    };
+  }
+  const emptyCycles = Math.max(0, emptyRounds - PERSISTENT_VARIANT_CYCLE);
+  const minutes = Math.min(60, 2 ** Math.min(emptyCycles, 6));
+  return {
+    delayMs: minutes * 60_000 + Math.floor(Math.random() * 15_000),
+    step: `Waiting for search round ${round + 1} (about ${minutes} min)`
+  };
+}
+
+async function endDiscovery(id: string, failed: boolean, expectedRound?: number): Promise<DiscoveryCompletionResult> {
+  return createDb().transaction(async (db) => {
     const [row] = await db.select().from(discoveryRuns).where(eq(discoveryRuns.id, id)).for("update");
-    if (!row || row.status === "completed" || row.status === "failed") return;
+    if (!row || row.status !== "running") return {};
+    const criteria = criteriaSchema.parse(row.criteriaJson);
+    const round = criteria.round ?? 1;
+    if (expectedRound !== undefined && round !== expectedRound) return {};
     const status = failed ? "failed" : "completed";
     if (!failed && (!row.planReady || !Array.isArray(row.sourcesJson) || row.scannedSources.length !== row.sourcesJson.length)) {
       throw new Error("Discovery still has unprocessed sources");
+    }
+    if (!failed && criteria.jobGoal) {
+      const total = await db.$count(discoveryResults, eq(discoveryResults.runId, id));
+      if (total < criteria.jobGoal) {
+        const emptyRounds = total > (criteria.previousCount ?? 0) ? 0 : (criteria.emptyRounds ?? 0) + 1;
+        const { delayMs, step } = nextPersistentDelayMs(round, emptyRounds);
+        const nextDeliveryAt = new Date(Date.now() + delayMs);
+        const pages = sourcesSchema.parse(row.sourcesJson).flatMap((source) => source.kind === "page" ? [source.url] : []);
+        // Bound the history and periodically revisit sites for newly published openings.
+        const recentUrls = round % PERSISTENT_VARIANT_CYCLE === 0 ? [] : [...new Set([...(criteria.recentUrls ?? []), ...pages])].slice(-200);
+        const nextRound = round + 1;
+        await db.update(discoveryRuns).set({
+          status: "queued", step,
+          criteriaJson: { ...criteria, round: nextRound, previousCount: total, emptyRounds, recentUrls,
+            scanned: (criteria.scanned ?? 0) + row.scannedSources.length },
+          sourcesJson: round % PERSISTENT_VARIANT_CYCLE === 0 ? criteria.boards.map((board) => ({ kind: "board", board })) : [],
+          planReady: false, scannedSources: [], nextDeliveryAt, deliveredAt: null, lastDeliveryAttemptAt: null
+        }).where(eq(discoveryRuns.id, id));
+        await auditRun(db, row, id, "discovery.round_scheduled", "worker");
+        return { nextRound, delayMs };
+      }
     }
     const notices = failed ? [...row.notices, "The workflow exhausted its retries. Completed source results are available."] : row.notices;
     await db.update(discoveryRuns).set({ status, step: failed ? "Discovery failed" : "Discovery complete", notices, nextDeliveryAt: null })
       .where(eq(discoveryRuns.id, id));
     await auditRun(db, row, id, "discovery." + status, "worker");
+    return {};
   });
 }
-export const completeDiscovery = (id: string) => endDiscovery(id, false);
-export const failDiscovery = (id: string) => endDiscovery(id, true);
+export const completeDiscovery = (id: string, round?: number) => endDiscovery(id, false, round);
+export const failDiscovery = (id: string, round?: number) => endDiscovery(id, true, round);
 
 export async function activeDiscovery(id: string): Promise<Run | undefined> {
   return createDb().query.discoveryRuns.findFirst({

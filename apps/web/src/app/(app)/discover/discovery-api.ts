@@ -4,6 +4,15 @@ import { z } from "zod";
 type DiscoveryRequest = z.input<typeof discoveryRequestSchema>;
 export type BoardProvider = NonNullable<DiscoveryRequest["board"]>["provider"];
 export const boardProviders = ["greenhouse", "lever", "ashby", "workable"] as const satisfies readonly BoardProvider[];
+export type DiscoveryEffort = NonNullable<DiscoveryRequest["effort"]>;
+
+export const discoveryEffortOptions = [
+  { value: "low", label: "Low", budget: "5 URLs · 1 query" },
+  { value: "mid", label: "Mid", budget: "10 URLs · 1 query" },
+  { value: "high", label: "High", budget: "25 URLs · 3 queries" },
+  { value: "xhigh", label: "XHigh", budget: "50 URLs · 5 queries" },
+  { value: "persistent", label: "Persistent", budget: "10 per round until goal" },
+] as const satisfies readonly { value: DiscoveryEffort; label: string; budget: string }[];
 
 interface DiscoverySubmission {
   body: string;
@@ -21,6 +30,10 @@ const runDetails = runIdentity.extend({
   step: z.string(),
   sourcesScanned: z.number().int().nonnegative(),
   notices: z.array(z.string()),
+  effort: z.enum(["low", "mid", "high", "xhigh", "persistent"]).default("mid"),
+  goal: z.number().int().positive().nullable().default(null),
+  round: z.number().int().positive().default(1),
+  stopped: z.boolean().default(false),
   results: z.array(z.object({
     id: z.string(),
     title: z.string(),
@@ -62,6 +75,12 @@ export function startDiscovery({ body, idempotencyKey }: DiscoverySubmission) {
 
 export async function getDiscoveryRun(id: string, signal: AbortSignal) {
   const run = await requestRun(`/api/discover/${encodeURIComponent(id)}`, runDetails, { signal });
+  if (run.id !== id) throw new Error("The server returned a different discovery run.");
+  return run;
+}
+
+export async function stopDiscovery(id: string) {
+  const run = await requestRun(`/api/discover/${encodeURIComponent(id)}`, runDetails, { method: "DELETE" });
   if (run.id !== id) throw new Error("The server returned a different discovery run.");
   return run;
 }

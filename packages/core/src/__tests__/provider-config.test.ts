@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../config";
 import { providerCredentialInputSchema } from "../providers/provider-config";
+import { providerCredentialCatalog } from "../providers/credentials";
 import { getProviderHealthReport } from "../providers/registry";
 
 describe("provider credential input", () => {
@@ -36,6 +37,52 @@ describe("provider credential input", () => {
       providerKey: "google_custom_search",
       values: { GOOGLE_CUSTOM_SEARCH_API_KEY: "only-the-key" }
     }).success).toBe(true);
+  });
+});
+
+describe("expanded credential catalog", () => {
+  it("covers the newly added search, enrichment, and mail providers", () => {
+    for (const key of [
+      "serpapi", "firecrawl", "github", "hunter", "prospeo", "zerobounce",
+      "pdl", "apollo", "clearbit", "gmail", "microsoft"
+    ] as const) {
+      expect(providerCredentialCatalog[key].fields.length).toBeGreaterThan(0);
+    }
+    expect(providerCredentialCatalog.gmail.fields.map((field) => field.key)).toEqual([
+      "GMAIL_CLIENT_ID", "GMAIL_CLIENT_SECRET"
+    ]);
+    expect(providerCredentialCatalog.microsoft.fields.map((field) => field.key)).toEqual([
+      "MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET"
+    ]);
+    expect(providerCredentialCatalog.pdl.name).toBe("People Data Labs");
+    expect(providerCredentialCatalog.gmail.name).toBe("Gmail");
+    expect(providerCredentialCatalog.microsoft.name).toBe("Microsoft Graph");
+  });
+
+  it("accepts credentials for hunter, firecrawl, and gmail", () => {
+    expect(providerCredentialInputSchema.safeParse({
+      providerKey: "hunter",
+      values: { HUNTER_API_KEY: "  hunter-fixture  " }
+    }).success).toBe(true);
+    expect(providerCredentialInputSchema.safeParse({
+      providerKey: "firecrawl",
+      values: { FIRECRAWL_API_KEY: "firecrawl-fixture" }
+    }).success).toBe(true);
+    expect(providerCredentialInputSchema.safeParse({
+      providerKey: "gmail",
+      values: { GMAIL_CLIENT_ID: "gmail-client-id", GMAIL_CLIENT_SECRET: "gmail-secret" }
+    }).success).toBe(true);
+  });
+
+  it("rejects cross-provider values for new providers", () => {
+    expect(providerCredentialInputSchema.safeParse({
+      providerKey: "hunter",
+      values: { FIRECRAWL_API_KEY: "wrong-provider" }
+    }).success).toBe(false);
+    expect(providerCredentialInputSchema.safeParse({
+      providerKey: "gmail",
+      values: { GMAIL_CLIENT_ID: "gmail-client-id", GRID_API_KEY: "unknown" }
+    }).success).toBe(false);
   });
 });
 

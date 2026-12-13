@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Badge, type BadgeProps } from "@/components/ui/badge";
+import { Eye, EyeOff, KeyRound, Search } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -10,32 +11,32 @@ import {
   CardTitle
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import {
   deleteProviderConfig,
   fetchProviderConfig,
   saveProviderConfig,
-  type ProviderConfigStatus,
   type ProviderConfigSummary
 } from "./api";
 import { Alert } from "./form-fields";
 
-const CATEGORY_ORDER = ["search", "ai", "ats"] as const;
+type Category = ProviderConfigSummary["category"];
 
-const CATEGORY_LABELS: Record<(typeof CATEGORY_ORDER)[number], string> = {
-  search: "Web search",
+const CATEGORY_PILLS = [
+  { value: "all", label: "All" },
+  { value: "ai", label: "AI models" },
+  { value: "search", label: "Web search & scraping" },
+  { value: "enrichment", label: "Enrichment & email" },
+  { value: "ats", label: "ATS boards" },
+  { value: "mail", label: "Mail OAuth" }
+] as const;
+
+const CATEGORY_LABELS: Record<Category, string> = {
   ai: "AI models",
-  ats: "ATS boards"
-};
-
-type BadgeVariant = NonNullable<BadgeProps["variant"]>;
-
-const STATUS_VARIANT: Record<ProviderConfigStatus, BadgeVariant> = {
-  Saved: "active",
-  Docker: "default",
-  Environment: "mock",
-  Partial: "missing",
-  Missing: "default",
-  Error: "degraded"
+  search: "Web search & scraping",
+  enrichment: "Enrichment & email",
+  ats: "ATS boards",
+  mail: "Mail OAuth"
 };
 
 interface Notice {
@@ -43,16 +44,14 @@ interface Notice {
   text: string;
 }
 
-function sourceHelp(provider: ProviderConfigSummary, fieldIndex: number): string {
-  const field = provider.fields[fieldIndex];
+function fieldHint(provider: ProviderConfigSummary, index: number): string {
+  const field = provider.fields[index];
   if (!field) return "";
-  if (field.source === "workspace") {
+  if (field.saved) {
     return "Saved in this workspace. Leave blank to keep the current value.";
   }
-  if (field.source === "environment") {
-    return "Using the server environment fallback. Saving a value here overrides it.";
-  }
-  return field.hint ?? "Not configured.";
+  if (field.hint) return field.hint;
+  return "Not configured.";
 }
 
 export function ProviderKeysSection() {
@@ -63,6 +62,10 @@ export function ProviderKeysSection() {
   const [busy, setBusy] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [notices, setNotices] = useState<Record<string, Notice>>({});
+  const [revealed, setRevealed] = useState<Record<string, boolean>>({});
+  const [categoryFilter, setCategoryFilter] =
+    useState<(typeof CATEGORY_PILLS)[number]["value"]>("all");
+  const [query, setQuery] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -113,6 +116,11 @@ export function ProviderKeysSection() {
     });
   }
 
+  function toggleSecret(providerKey: string, fieldKey: string) {
+    const id = `${providerKey}:${fieldKey}`;
+    setRevealed((current) => ({ ...current, [id]: !current[id] }));
+  }
+
   async function handleSave(
     event: FormEvent<HTMLFormElement>,
     provider: ProviderConfigSummary
@@ -140,7 +148,7 @@ export function ProviderKeysSection() {
       clearDraft(provider.key);
       setNotice(provider.key, {
         kind: "success",
-        text: `${provider.name} credentials saved. New discovery runs will use them.`
+        text: `${provider.name} credentials saved.`
       });
       window.dispatchEvent(new Event("provider-config-changed"));
     } catch (error) {
@@ -171,7 +179,7 @@ export function ProviderKeysSection() {
       setConfirming(null);
       setNotice(provider.key, {
         kind: "success",
-        text: `Saved ${provider.name} credentials removed. The server environment fallback applies if configured.`
+        text: `Saved ${provider.name} credentials removed.`
       });
       window.dispatchEvent(new Event("provider-config-changed"));
     } catch (error) {
@@ -187,21 +195,30 @@ export function ProviderKeysSection() {
     }
   }
 
-  const groups = CATEGORY_ORDER.map((category) => ({
-    category,
-    items: providers.filter((provider) => provider.category === category)
-  })).filter((group) => group.items.length > 0);
+  const savedProviders = providers.filter((provider) => provider.saved);
+  const normalizedQuery = query.trim().toLowerCase();
+  const visibleProviders = providers.filter((provider) => {
+    if (categoryFilter !== "all" && provider.category !== categoryFilter) {
+      return false;
+    }
+    if (!normalizedQuery) return true;
+    const haystack = [
+      provider.name,
+      provider.description,
+      ...provider.fields.map((field) => field.label)
+    ]
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(normalizedQuery);
+  });
 
   return (
-    <section id="provider-keys" className="flex flex-col gap-3">
+    <section id="provider-keys" className="flex flex-col gap-6">
       <div>
-        <h2 className="text-title-md text-ink">
-          Provider API keys
-        </h2>
-        <p className="mt-1 max-w-3xl text-body-sm leading-relaxed text-muted">
+        <h2 className="text-title-md text-ink">Provider API keys</h2>
+        <p className="mt-1 max-w-3xl text-body-sm text-muted">
           Keys saved here are encrypted at rest and scoped to this workspace.
-          Saved values override server environment fallbacks, and existing
-          secrets are never sent back to the browser.
+          Existing secrets are never sent back to the browser.
         </p>
       </div>
 
@@ -230,135 +247,261 @@ export function ProviderKeysSection() {
           </CardContent>
         </Card>
       ) : (
-        groups.map(({ category, items }) => (
-          <div key={category} className="flex flex-col gap-2">
-            <h3 className="text-caption-uppercase text-muted">
-              {CATEGORY_LABELS[category]}
-            </h3>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {items.map((provider) => {
-                const draft = drafts[provider.key] ?? {};
-                const notice = notices[provider.key];
-                return (
-                  <Card key={provider.key} className="flex flex-col">
-                    <CardHeader className="flex-row items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <CardTitle>{provider.name}</CardTitle>
-                        <p className="mt-1 text-caption leading-relaxed text-muted">
-                          {provider.description}
-                        </p>
+        <>
+          <Card>
+            <CardHeader>
+              <CardTitle>Your saved API keys</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {savedProviders.length === 0 ? (
+                <p className="text-body-sm text-muted">
+                  No API keys saved yet. Fill any provider card below to save a
+                  workspace key.
+                </p>
+              ) : (
+                <ul className="divide-y divide-hairline-soft">
+                  {savedProviders.map((provider) => (
+                    <li
+                      key={provider.key}
+                      className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <KeyRound
+                          className="h-4 w-4 shrink-0 text-primary"
+                          aria-hidden
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate text-body-sm font-medium text-ink">
+                            {provider.name}
+                          </p>
+                          <p className="text-caption text-muted">
+                            {CATEGORY_LABELS[provider.category]}
+                          </p>
+                        </div>
                       </div>
-                      <Badge
-                        variant={STATUS_VARIANT[provider.status]}
-                        className="shrink-0"
-                      >
-                        {provider.status}
+                      <Badge variant="active" className="shrink-0">
+                        Saved
                       </Badge>
-                    </CardHeader>
-                    <CardContent className="flex flex-1 flex-col">
-                      <form
-                        onSubmit={(event) => void handleSave(event, provider)}
-                        className="flex flex-1 flex-col gap-3"
-                      >
-                        <div className="flex flex-col gap-2">
-                          {provider.fields.map((field, index) => {
-                            const inputId = `provider-${provider.key}-${field.key}`;
-                            return (
-                              <div key={field.key} className="flex flex-col gap-1">
-                                <label
-                                  htmlFor={inputId}
-                                  className="text-caption font-medium text-ink"
-                                >
-                                  {field.label}
-                                </label>
-                                <Input
-                                  id={inputId}
-                                  aria-label={`${provider.name} ${field.label}`}
-                                  type={
-                                    field.kind === "secret"
-                                      ? "password"
-                                      : field.kind === "url"
-                                        ? "url"
-                                        : "text"
-                                  }
-                                  value={draft[field.key] ?? ""}
-                                  onChange={(event) =>
-                                    updateDraft(
-                                      provider.key,
-                                      field.key,
-                                      event.target.value
-                                    )
-                                  }
-                                  placeholder={
-                                    field.kind === "secret"
-                                      ? "Paste the key"
-                                      : field.kind === "url"
-                                        ? "https://…"
-                                        : "Enter a value"
-                                  }
-                                  autoComplete="off"
-                                  spellCheck={false}
-                                  className="font-mono text-code"
-                                />
-                                <p className="text-caption leading-relaxed text-muted">
-                                  {sourceHelp(provider, index)}
-                                </p>
-                              </div>
-                            );
-                          })}
-                        </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
 
-                        {provider.error ? (
-                          <p className="text-caption text-semantic-error">
-                            {provider.error}
-                          </p>
-                        ) : null}
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <h3 className="text-title-sm text-ink">
+                Add or update API keys
+              </h3>
+              <div className="relative w-full sm:w-64">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-muted"
+                  aria-hidden
+                />
+                <Input
+                  type="search"
+                  aria-label="Search providers"
+                  placeholder="Search providers…"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  className="h-9 pl-8 text-body-sm"
+                />
+              </div>
+            </div>
 
-                        {notice ? (
-                          <p
-                            role={notice.kind === "error" ? "alert" : "status"}
-                            className={
-                              notice.kind === "error"
-                                ? "text-caption text-semantic-error"
-                                : "text-caption font-medium text-semantic-success"
-                            }
-                          >
-                            {notice.text}
-                          </p>
-                        ) : null}
-
-                        <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
-                          <Button
-                            type="submit"
-                            size="sm"
-                            disabled={busy !== null}
-                          >
-                            {busy === provider.key
-                              ? "Saving…"
-                              : `Save ${provider.name}`}
-                          </Button>
-                          {provider.saved ? (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={busy !== null}
-                              onClick={() => void handleRemove(provider)}
-                            >
-                              {confirming === provider.key
-                                ? "Confirm remove"
-                                : "Remove saved keys"}
-                            </Button>
-                          ) : null}
-                        </div>
-                      </form>
-                    </CardContent>
-                  </Card>
+            <div
+              className="flex flex-wrap gap-1.5"
+              role="group"
+              aria-label="Filter providers by category"
+            >
+              {CATEGORY_PILLS.map((pill) => {
+                const active = categoryFilter === pill.value;
+                return (
+                  <button
+                    key={pill.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setCategoryFilter(pill.value)}
+                    className={cn(
+                      "inline-flex cursor-pointer items-center rounded-full border px-3 py-1 text-caption font-medium transition-colors",
+                      active
+                        ? "border-ink bg-ink text-canvas"
+                        : "border-hairline bg-surface-card text-body hover:border-hairline-strong hover:text-ink"
+                    )}
+                  >
+                    {pill.label}
+                  </button>
                 );
               })}
             </div>
+
+            {visibleProviders.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-hairline-strong bg-canvas-soft px-4 py-8 text-center text-body-sm text-muted">
+                No providers match your search.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {visibleProviders.map((provider) => {
+                  const draft = drafts[provider.key] ?? {};
+                  const notice = notices[provider.key];
+                  return (
+                    <Card key={provider.key} className="flex flex-col">
+                      <CardHeader className="flex-row items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <CardTitle>{provider.name}</CardTitle>
+                          <p className="mt-1 text-caption leading-relaxed text-muted">
+                            {provider.description}
+                          </p>
+                        </div>
+                        {provider.saved ? (
+                          <Badge variant="active" className="shrink-0">
+                            Saved
+                          </Badge>
+                        ) : null}
+                      </CardHeader>
+                      <CardContent className="flex flex-1 flex-col">
+                        <form
+                          onSubmit={(event) => void handleSave(event, provider)}
+                          className="flex flex-1 flex-col gap-3"
+                        >
+                          <div className="flex flex-col gap-3">
+                            {provider.fields.map((field, index) => {
+                              const inputId = `provider-${provider.key}-${field.key}`;
+                              const secret = field.kind === "secret";
+                              const isRevealed = Boolean(
+                                revealed[`${provider.key}:${field.key}`]
+                              );
+                              const inputType = secret
+                                ? isRevealed
+                                  ? "text"
+                                  : "password"
+                                : field.kind === "url"
+                                  ? "url"
+                                  : "text";
+                              return (
+                                <div
+                                  key={field.key}
+                                  className="flex flex-col gap-1"
+                                >
+                                  <label
+                                    htmlFor={inputId}
+                                    className="text-caption font-medium text-ink"
+                                  >
+                                    {field.label}
+                                  </label>
+                                  <div className="relative">
+                                    <Input
+                                      id={inputId}
+                                      aria-label={`${provider.name} ${field.label}`}
+                                      type={inputType}
+                                      value={draft[field.key] ?? ""}
+                                      onChange={(event) =>
+                                        updateDraft(
+                                          provider.key,
+                                          field.key,
+                                          event.target.value
+                                        )
+                                      }
+                                      placeholder={
+                                        secret
+                                          ? field.saved
+                                            ? "Saved — paste a new value to replace"
+                                            : "Paste the key"
+                                          : field.kind === "url"
+                                            ? "https://…"
+                                            : "Enter a value"
+                                      }
+                                      autoComplete="off"
+                                      spellCheck={false}
+                                      className={cn(
+                                        "h-9 font-mono text-code",
+                                        secret && "pr-10"
+                                      )}
+                                    />
+                                    {secret ? (
+                                      <button
+                                        type="button"
+                                        aria-label="Toggle secret visibility"
+                                        onClick={() =>
+                                          toggleSecret(provider.key, field.key)
+                                        }
+                                        className="absolute top-1/2 right-2 inline-flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-muted hover:bg-canvas-soft hover:text-ink"
+                                      >
+                                        {isRevealed ? (
+                                          <EyeOff
+                                            className="h-3.5 w-3.5"
+                                            aria-hidden
+                                          />
+                                        ) : (
+                                          <Eye
+                                            className="h-3.5 w-3.5"
+                                            aria-hidden
+                                          />
+                                        )}
+                                      </button>
+                                    ) : null}
+                                  </div>
+                                  <p className="text-caption leading-relaxed text-muted">
+                                    {fieldHint(provider, index)}
+                                  </p>
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          {provider.error ? (
+                            <p className="text-caption text-semantic-error">
+                              {provider.error}
+                            </p>
+                          ) : null}
+
+                          {notice ? (
+                            <p
+                              role={notice.kind === "error" ? "alert" : "status"}
+                              className={
+                                notice.kind === "error"
+                                  ? "text-caption text-semantic-error"
+                                  : "text-caption text-semantic-success"
+                              }
+                            >
+                              {notice.text}
+                            </p>
+                          ) : null}
+
+                          <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
+                            <Button
+                              type="submit"
+                              size="sm"
+                              disabled={busy !== null}
+                            >
+                              {busy === provider.key
+                                ? "Saving…"
+                                : `Save ${provider.name}`}
+                            </Button>
+                            {provider.saved ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={busy !== null}
+                                onClick={() => void handleRemove(provider)}
+                              >
+                                {confirming === provider.key
+                                  ? "Confirm remove"
+                                  : "Remove saved keys"}
+                              </Button>
+                            ) : null}
+                          </div>
+                        </form>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        ))
+        </>
       )}
     </section>
   );

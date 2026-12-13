@@ -45,6 +45,138 @@ test("the worker uses the web search engine selected in Discover", async ({ page
   });
 });
 
+test("web search effort maps to its budget and the default mid effort is omitted (browser fixture)", async ({ page }) => {
+  await signIn(page);
+  const form = await openDiscover(page);
+  const effort = form.getByRole("group", { name: "Search effort" });
+  await expect(effort.getByRole("radio", { name: "Mid" })).toBeChecked();
+  await expect(form.getByText("Web budget: up to 10 URLs from 1 search query.")).toBeVisible();
+
+  const submissions: unknown[] = [];
+  await page.route("**/api/discover", (route) => {
+    submissions.push(route.request().postDataJSON());
+    return route.fulfill({ status: 202, json: { run: { id: randomUUID() } } });
+  });
+  await page.route("**/api/discover/*", (route) => route.fulfill({ json: { run: {
+    id: new URL(route.request().url()).pathname.split("/").pop(),
+    status: "completed", step: "Discovery complete", sourcesScanned: 0, notices: [],
+    effort: "mid", goal: null, round: 1, stopped: false, results: [],
+  } } }));
+
+  await submitSearch(page, "Find product design roles");
+  await expect(page.getByRole("region", { name: "Search progress" }).getByText("Completed", { exact: true })).toBeVisible();
+
+  await effort.getByRole("radio", { name: "Low" }).check();
+  await expect(form.getByText("Web budget: up to 5 URLs from 1 search query.")).toBeVisible();
+  await submitSearch(page, "Find product design roles");
+
+  await effort.getByRole("radio", { name: "High", exact: true }).check();
+  await expect(form.getByText("Web budget: up to 25 URLs from up to 3 search queries.")).toBeVisible();
+  await submitSearch(page, "Find product design roles");
+
+  await effort.getByRole("radio", { name: "XHigh" }).check();
+  await expect(form.getByText("Web budget: up to 50 URLs from up to 5 search queries.")).toBeVisible();
+  await submitSearch(page, "Find product design roles");
+
+  expect(submissions).toEqual([
+    { query: "Find product design roles", searchEngine: "duckduckgo" },
+    { query: "Find product design roles", effort: "low", searchEngine: "duckduckgo" },
+    { query: "Find product design roles", effort: "high", searchEngine: "duckduckgo" },
+    { query: "Find product design roles", effort: "xhigh", searchEngine: "duckduckgo" },
+  ]);
+});
+
+test("a persistent search shows unique progress and stops through the run endpoint (browser fixture)", async ({ page }) => {
+  await signIn(page);
+  const form = await openDiscover(page);
+  const id = randomUUID();
+  const results = [
+    { id: randomUUID(), title: "Climate product designer", companyName: "Northwind", canonicalUrl: "https://northwind.example/jobs/design", source: "greenhouse" },
+    { id: randomUUID(), title: "Sustainability design lead", companyName: "Contoso", canonicalUrl: "https://contoso.example/jobs/design", source: "lever" },
+  ];
+  const submissions: unknown[] = [];
+  let stopped = false;
+  await page.route("**/api/discover", (route) => {
+    submissions.push(route.request().postDataJSON());
+    return route.fulfill({ status: 202, json: { run: { id } } });
+  });
+  await page.route(`**/api/discover/${id}`, (route) => {
+    if (route.request().method() === "DELETE") {
+      stopped = true;
+      return route.fulfill({ json: { run: {
+        id, status: "completed", step: "Stopped", sourcesScanned: 12, notices: [],
+        effort: "persistent", goal: 50, round: 2, stopped: true, results,
+      } } });
+    }
+    return route.fulfill({ json: { run: stopped ? {
+      id, status: "completed", step: "Stopped", sourcesScanned: 12, notices: [],
+      effort: "persistent", goal: 50, round: 2, stopped: true, results,
+    } : {
+      id, status: "running", step: "Scanning round 2", sourcesScanned: 12, notices: [],
+      effort: "persistent", goal: 50, round: 2, stopped: false, results,
+    } } });
+  });
+
+  await form.getByRole("radio", { name: "Persistent" }).check();
+  const goal = form.getByLabel("Result goal");
+  await expect(goal).toHaveValue("20");
+  await goal.fill("50");
+  await expect(form.getByText(/Each round scans up to 10 URLs.*ongoing API credits/)).toBeVisible();
+  await submitSearch(page, "Find climate product design roles");
+  expect(submissions).toEqual([{
+    query: "Find climate product design roles", effort: "persistent", goal: 50, searchEngine: "duckduckgo",
+  }]);
+
+  const progress = page.getByRole("region", { name: "Search progress" });
+  await expect(progress.getByRole("status")).toContainText("2 of 50 unique results");
+  await expect(progress.getByText("Round 2", { exact: true })).toBeVisible();
+  const bar = progress.getByRole("progressbar", { name: "Unique results collected" });
+  await expect(bar).toHaveAttribute("aria-valuenow", "2");
+  await expect(bar).toHaveAttribute("aria-valuemax", "50");
+
+  const deleted = page.waitForResponse((response) =>
+    response.request().method() === "DELETE" && new URL(response.url()).pathname === `/api/discover/${id}`);
+  await progress.getByRole("button", { name: "Stop search" }).click();
+  expect((await deleted).status()).toBe(200);
+  await expect(progress.getByText("Stopped", { exact: true })).toBeVisible();
+  await expect(progress.getByRole("status")).toContainText("Stopped early");
+  await expect(progress.getByRole("status")).toContainText("2 of 50 unique results");
+  await expect(progress.getByRole("button", { name: "Stop search" })).toHaveCount(0);
+});
+
+test("explicit URLs and Hacker News hide effort controls and omit effort from the request (browser fixture)", async ({ page }) => {
+  await signIn(page);
+  const form = await openDiscover(page);
+  const effort = form.getByRole("group", { name: "Search effort" });
+  await expect(effort).toBeVisible();
+
+  const submissions: unknown[] = [];
+  await page.route("**/api/discover", (route) => {
+    submissions.push(route.request().postDataJSON());
+    return route.fulfill({ status: 202, json: { run: { id: randomUUID() } } });
+  });
+  await page.route("**/api/discover/*", (route) => route.fulfill({ json: { run: {
+    id: new URL(route.request().url()).pathname.split("/").pop(),
+    status: "completed", step: "Discovery complete", sourcesScanned: 0, notices: [],
+    effort: "mid", goal: null, round: 1, stopped: false, results: [],
+  } } }));
+
+  const url = "https://northwind.example/jobs/product-designer";
+  await form.getByLabel("Search opportunities").fill(url);
+  await expect(effort).toHaveCount(0);
+  await submitSearch(page, url);
+  await expect(page.getByRole("region", { name: "Search progress" }).getByText("Completed", { exact: true })).toBeVisible();
+
+  await form.getByLabel("Search opportunities").fill("Security engineering roles");
+  await form.getByLabel("Search Hacker News hiring threads").check();
+  await expect(effort).toHaveCount(0);
+  await submitSearch(page, "Security engineering roles");
+  expect(submissions).toEqual([
+    { query: url },
+    { query: "Security engineering roles", source: "hacker_news" },
+  ]);
+});
+
 test("a cached posting goes through the worker and retains one opportunity and evidence record on recrawl", async ({ page }) => {
   test.setTimeout(150_000);
   const snapshotDir = process.env.DATA_SNAPSHOT_DIR;

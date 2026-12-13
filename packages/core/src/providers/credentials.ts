@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { AppConfig } from "../config";
 
-export type ProviderCredentialCategory = "ai" | "search" | "ats";
+export type ProviderCredentialCategory = "ai" | "search" | "ats" | "enrichment" | "mail";
 export type ProviderCredentialFieldKind = "secret" | "url" | "text";
 
 export interface ProviderCredentialField {
@@ -95,6 +95,78 @@ const catalog = {
     category: "ats",
     description: "Enables public Workable board discovery.",
     fields: [{ key: "WORKABLE_API_TOKEN", label: "API token", kind: "secret" }]
+  },
+  serpapi: {
+    name: "SerpAPI",
+    category: "search",
+    description: "Search results via the SerpAPI engine.",
+    fields: [{ key: "SERPAPI_API_KEY", label: "API key", kind: "secret" }]
+  },
+  firecrawl: {
+    name: "Firecrawl",
+    category: "search",
+    description: "Web scraping and crawling via the Firecrawl API.",
+    fields: [{ key: "FIRECRAWL_API_KEY", label: "API key", kind: "secret" }]
+  },
+  github: {
+    name: "GitHub",
+    category: "enrichment",
+    description: "Public GitHub enrichment for profiles and repositories.",
+    fields: [{ key: "GITHUB_TOKEN", label: "Personal access token", kind: "secret" }]
+  },
+  hunter: {
+    name: "Hunter",
+    category: "enrichment",
+    description: "Email discovery and verification via Hunter.",
+    fields: [{ key: "HUNTER_API_KEY", label: "API key", kind: "secret" }]
+  },
+  prospeo: {
+    name: "Prospeo",
+    category: "enrichment",
+    description: "Professional contact enrichment via Prospeo.",
+    fields: [{ key: "PROSPEO_API_KEY", label: "API key", kind: "secret" }]
+  },
+  zerobounce: {
+    name: "ZeroBounce",
+    category: "enrichment",
+    description: "Email verification via ZeroBounce.",
+    fields: [{ key: "ZEROBOUNCE_API_KEY", label: "API key", kind: "secret" }]
+  },
+  pdl: {
+    name: "People Data Labs",
+    category: "enrichment",
+    description: "People enrichment via People Data Labs.",
+    fields: [{ key: "PDL_API_KEY", label: "API key", kind: "secret" }]
+  },
+  apollo: {
+    name: "Apollo",
+    category: "enrichment",
+    description: "People and company enrichment via Apollo.",
+    fields: [{ key: "APOLLO_API_KEY", label: "API key", kind: "secret" }]
+  },
+  clearbit: {
+    name: "Clearbit",
+    category: "enrichment",
+    description: "Company and domain enrichment via Clearbit.",
+    fields: [{ key: "CLEARBIT_API_KEY", label: "API key", kind: "secret" }]
+  },
+  gmail: {
+    name: "Gmail",
+    category: "mail",
+    description: "OAuth credentials for sending mail through Gmail.",
+    fields: [
+      { key: "GMAIL_CLIENT_ID", label: "Client ID", kind: "text" },
+      { key: "GMAIL_CLIENT_SECRET", label: "Client secret", kind: "secret" }
+    ]
+  },
+  microsoft: {
+    name: "Microsoft Graph",
+    category: "mail",
+    description: "OAuth credentials for sending mail through Microsoft Graph.",
+    fields: [
+      { key: "MICROSOFT_CLIENT_ID", label: "Client ID", kind: "text" },
+      { key: "MICROSOFT_CLIENT_SECRET", label: "Client secret", kind: "secret" }
+    ]
   }
 } as const satisfies Record<string, ProviderCredentialDefinition>;
 

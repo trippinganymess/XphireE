@@ -32,6 +32,10 @@ Choose a **Web search engine** in Discover for each free-text search. The Innges
 
 Save AI, web search, and Workable credentials in **Settings → Provider API keys**. Saved values are encrypted at rest in PostgreSQL, override the matching `.env` fallback for that workspace, and are never returned to the browser. The `.env` entries remain useful as bootstrap fallbacks.
 
+**Search effort** controls how many web results Discover checks for a free-text search. Low checks up to 5 URLs, Mid (default) 10, High 25, and XHigh 50. High and XHigh use up to three and five query variants. A directory can lead to up to three individual openings. Configured boards are checked separately.
+
+**Persistent** searches for 1–1,000 unique matching jobs. The worker searches in batches of up to 10 web results, skips recently scanned URLs, and refreshes its source list after eight rounds. Progress survives closing the browser. Keep the worker and Inngest running. The next round waits at least a minute, with progressively longer waits up to about an hour when no new matches appear. A target may be unreachable. Use **Stop** to keep the jobs found so far and end the search. Paid engines can consume credits on every round. Source rate limits, robots rules and access blocks still apply.
+
 The two keyless engines retry through each other on failure and show which engine supplied the results. No paid provider is used as a fallback. With no instance URL, the worker uses the Docker CLI to pull a pinned SearXNG image on first use, enable JSON, and reuse a private container without publishing a port. Start the Docker daemon on the worker host. The first pull can take a minute. Run `docker stop opportunity-os-searxng` to remove the container. The next search recreates it.
 
 In **Discover**, select **Search Hacker News hiring threads** to search the latest **Ask HN: Who is hiring?** thread without an API key. Leave the query empty to browse or enter a role or keyword to filter. You can also paste a specific hiring thread or top-level hiring comment URL. Discover saves posts that identify a role and an employer domain, with a link to the original comment.

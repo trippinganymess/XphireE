@@ -6,7 +6,7 @@ import { createDb, createPool, type Database } from "@opportunity-os/db";
 import { agentRuns, auditLogs, companies, discoveryResults, discoveryRuns, evidence, opportunities, targetProfiles, users, workspaces } from "@opportunity-os/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { beginDiscovery, claimDiscoveryDeliveries, completeDiscovery, deliverDiscovery, failDiscovery, readDiscoveryRun, startDiscoveryRun } from "../agents/discovery";
+import { beginDiscovery, claimDiscoveryDeliveries, completeDiscovery, deliverDiscovery, failDiscovery, readDiscoveryRun, startDiscoveryRun, stopDiscoveryRun } from "../agents/discovery";
 import { type DiscoveryRequest } from "../agents/discovery-plan";
 import { planDiscoverySources, scanDiscoverySource } from "../agents/discovery-workflow";
 import type { LocalActor } from "../auth/local-owner";
@@ -308,6 +308,84 @@ describe.skipIf(!databaseUrl)("durable discovery in PostgreSQL (OPPORTUNITY_OS_E
       "The public page at b.example is no longer available.",
       "Access to the public page at c.example was denied or rate limited."
     ]);
+  });
+
+  it.each([["low", 5, 1], ["mid", 10, 1], ["high", 25, 3], ["xhigh", 50, 5]] as const)(
+    "bounds %s search rounds and deduplicates results", async (effort, expected, calls) => {
+      let page = 0;
+      const search = vi.spyOn(adapters, "searchDiscoveryUrls").mockImplementation(async () => ({
+        urls: Array.from({ length: 12 }, () => "https://acme.example/jobs/" + ++page)
+      }));
+      const { count } = await started({ query, effort });
+      expect(count).toBe(expected);
+      expect(new Set(search.mock.calls.map(([value]) => value)).size).toBe(calls);
+    });
+
+  it("persists rounds, skips seen URLs and stops at the exact number of unique matching jobs", async () => {
+    const first = await candidate();
+    const second = { ...first, externalId: "post-2", url: "https://jobs.lever.co/acme/post-2" };
+    const third = { ...first, externalId: "post-3", url: "https://jobs.lever.co/acme/post-3" };
+    const search = vi.spyOn(adapters, "searchDiscoveryUrls").mockResolvedValueOnce({ urls: [first.url, first.url] })
+      .mockResolvedValueOnce({ urls: [first.url, second.url, third.url] });
+    const fetch = vi.spyOn(adapters, "discoverPage").mockResolvedValueOnce({ candidates: [first, first] })
+      .mockResolvedValueOnce({ candidates: [first, second, third] });
+    const run = await crawl({ query, effort: "persistent", goal: 2 });
+    expect(run).toMatchObject({ status: "queued", effort: "persistent", goal: 2, round: 2, sourcesScanned: 1 });
+    expect(run.results).toHaveLength(1);
+    const { id } = run;
+    expect(await claimDiscoveryDeliveries({ id })).toEqual([]);
+    expect(await beginDiscovery(id, 1)).toBe(false);
+    await db.update(discoveryRuns).set({ nextDeliveryAt: new Date(0) }).where(eq(discoveryRuns.id, id));
+    const [claim] = await claimDiscoveryDeliveries({ id });
+    const dispatch = vi.fn(delivered);
+    await deliverDiscovery(claim!, dispatch);
+    expect(dispatch).toHaveBeenCalledWith(id, 2, 2);
+    expect(await beginDiscovery(id, 2)).toBe(true);
+    await failDiscovery(id, 1);
+    expect(await planDiscoverySources(id)).toBe(2);
+    expect(search.mock.calls[0]![0]).not.toBe(search.mock.calls[1]![0]);
+    expect(await scanDiscoverySource(id, 0)).toBe(true);
+    await scanDiscoverySource(id, 1);
+    await completeDiscovery(id, 2);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const final = await readDiscoveryRun(actor, id);
+    expect(final).toMatchObject({ status: "completed", step: "Job goal reached", sourcesScanned: 2, stopped: false });
+    expect(final?.results).toHaveLength(2);
+    expect(await postings()).toHaveLength(2);
+    expect(await audits("discovery.completed")).toHaveLength(1);
+  });
+
+  it("keeps existing leads and rejects an in-flight page commit after Stop", async () => {
+    const first = await candidate();
+    const second = { ...first, externalId: "post-2", url: "https://jobs.lever.co/acme/post-2" };
+    vi.spyOn(adapters, "searchDiscoveryUrls").mockResolvedValue({ urls: [first.url, second.url] });
+    const { id } = await started({ query, effort: "persistent", goal: 5 });
+    vi.spyOn(adapters, "discoverPage").mockResolvedValueOnce({ candidates: [first] }).mockImplementationOnce(async () => {
+      await stopDiscoveryRun(actor, id);
+      return { candidates: [second] };
+    });
+    await scanDiscoverySource(id, 0);
+    await scanDiscoverySource(id, 1);
+    await completeDiscovery(id, 1);
+    expect(await readDiscoveryRun(actor, id)).toMatchObject({
+      status: "completed", stopped: true, results: [{ canonicalUrl: first.url }], sourcesScanned: 1
+    });
+    expect(await postings()).toHaveLength(1);
+    expect(await proofs()).toHaveLength(1);
+  });
+
+  it("schedules quick variant rounds, backs off after empty cycles, and allows only the owner to stop further deliveries", async () => {
+    vi.spyOn(adapters, "searchDiscoveryUrls").mockResolvedValue({ urls: [] });
+    const { id } = await crawl({ query, effort: "persistent", goal: 10 });
+    const row = await db.query.discoveryRuns.findFirst({ where: eq(discoveryRuns.id, id) });
+    expect(row!.nextDeliveryAt!.getTime()).toBeGreaterThan(Date.now() + 4_000);
+    expect(row!.nextDeliveryAt!.getTime()).toBeLessThan(Date.now() + 15_000);
+    expect(await stopDiscoveryRun(await newActor(actor.workspaceId), id)).toBeNull();
+    expect(await stopDiscoveryRun(actor, id)).toMatchObject({ stopped: true, status: "completed" });
+    expect(await beginDiscovery(id, 2)).toBe(false);
+    expect(await claimDiscoveryDeliveries({ id })).toEqual([]);
+    await stopDiscoveryRun(actor, id);
+    expect(await audits("discovery.stopped")).toHaveLength(1);
   });
 
   it("plans from known boards, expands the goal, checks target constraints, and keeps useful results when another source fails", async () => {

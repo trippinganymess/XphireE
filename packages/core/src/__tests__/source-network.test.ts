@@ -5,7 +5,10 @@ import { createConnection, type AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { MAX_BODY_BYTES, pinnedRequest, publicUrl, resolvePublicAddress } from "../security/network-transport.ts";
-import { guardedFetch, guardedPageFetch, guardedSourceHop, publicSourceUrl } from "../security/ssrf.ts";
+import {
+  guardedFetch, guardedPageFetch, guardedSourceHop, parseRetryAfter, publicSourceUrl,
+  reportSourceBlocked, SourceThrottledError
+} from "../security/ssrf.ts";
 
 const resolver = vi.hoisted(() => vi.fn());
 vi.mock("node:dns/promises", () => ({ lookup: resolver }));
@@ -236,8 +239,10 @@ it("retrieves newly available Ashby robots rules after a 401 and enforces Disall
 });
 
 it.each([403, 429, 503])("blocks the Ashby feed when robots returns HTTP %i", async (status) => {
+  vi.resetModules();
+  const { guardedFetch: isolatedFetch } = await import("../security/ssrf.ts");
   serve = (_request, response) => response.writeHead(status).end();
-  await expect(guardedFetch(ashbyFeed)).rejects.toThrow(/robots policy/);
+  await expect(isolatedFetch(ashbyFeed)).rejects.toThrow(/robots policy/);
   expect(seen.map(({ path }) => path)).toEqual(["/robots.txt"]);
 });
 
@@ -292,4 +297,91 @@ it("limits Brave's anonymous robots 403 to the authenticated search API and hono
   await expect(guardedFetch(url.replace("search?", "other?"), options)).rejects.toThrow(/robots/);
   serve = (_, response) => response.end("User-agent: *\nDisallow: /res/");
   await expect(guardedFetch(url, options)).rejects.toThrow(/disallowed/);
+});
+
+it("parses Retry-After delta-seconds, HTTP dates and invalid values", () => {
+  const now = Date.parse("2026-01-01T00:00:00Z");
+  expect(parseRetryAfter("3", now)).toBe(3000);
+  expect(parseRetryAfter("0", now)).toBe(0);
+  expect(parseRetryAfter(new Date(now + 5_000).toUTCString(), now)).toBe(5_000);
+  expect(parseRetryAfter("not-a-date", now)).toBeUndefined();
+  expect(parseRetryAfter(null, now)).toBeUndefined();
+});
+
+it("honors Retry-After on 429 and retries the same source identity", async () => {
+  let calls = 0;
+  serve = (request, response) => {
+    if (request.url === "/robots.txt") {
+      response.writeHead(404).end();
+      return;
+    }
+    calls++;
+    if (calls === 1) response.writeHead(429, { "retry-after": "0" }).end("slow down");
+    else response.end("fixture");
+  };
+  await expect(guardedFetch("http://retry.example/jobs")).resolves.toMatchObject({ status: 200 });
+  const attempts = seen.filter(({ path }) => path === "/jobs");
+  expect(attempts).toHaveLength(2);
+  expect(new Set(attempts.map(({ host }) => host))).toEqual(new Set(["retry.example"]));
+});
+
+it("backs off repeated 503s, then fails closed on the same host without more requests", async () => {
+  serve = (request, response) => {
+    if (request.url === "/robots.txt") response.writeHead(404).end();
+    else response.writeHead(503).end("busy");
+  };
+  await expect(guardedFetch("http://flaky.example/jobs")).resolves.toMatchObject({ status: 503 });
+  expect(seen.filter(({ path }) => path === "/jobs")).toHaveLength(3);
+  seen.length = 0;
+  await expect(guardedFetch("http://flaky.example/jobs")).rejects.toBeInstanceOf(SourceThrottledError);
+  expect(seen).toHaveLength(0);
+});
+
+it("does not sleep a worker for an excessive Retry-After and cools the host down", async () => {
+  serve = (request, response) => {
+    if (request.url === "/robots.txt") response.writeHead(404).end();
+    else response.writeHead(429, { "retry-after": "120" }).end("slow down");
+  };
+  const started = Date.now();
+  await expect(guardedFetch("http://longwait.example/jobs")).resolves.toMatchObject({ status: 429 });
+  expect(Date.now() - started).toBeLessThan(2_000);
+  expect(seen.filter(({ path }) => path === "/jobs")).toHaveLength(1);
+  seen.length = 0;
+  await expect(guardedFetch("http://longwait.example/jobs")).rejects.toBeInstanceOf(SourceThrottledError);
+  expect(seen).toHaveLength(0);
+});
+
+it("fails closed without a request for a host reported as blocked or CAPTCHA-gated", async () => {
+  reportSourceBlocked("http://captcha.example/search");
+  await expect(guardedFetch("http://captcha.example/search")).rejects.toBeInstanceOf(SourceThrottledError);
+  expect(seen).toHaveLength(0);
+});
+
+it("shares one host cooldown with concurrent callers", async () => {
+  serve = (request, response) => {
+    if (request.url === "/robots.txt") response.writeHead(404).end();
+    else response.writeHead(429, { "retry-after": "120" }).end("slow down");
+  };
+  const results = await Promise.allSettled([
+    guardedFetch("http://concurrent.example/jobs"),
+    guardedFetch("http://concurrent.example/jobs")
+  ]);
+  expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+  const rejected = results.filter((result) => result.status === "rejected");
+  expect(rejected).toHaveLength(1);
+  expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(SourceThrottledError);
+  expect(seen.filter(({ path }) => path === "/jobs")).toHaveLength(1);
+});
+
+it("observes a long Retry-After even when the original POST must not be retried", async () => {
+  serve = (request, response) => {
+    if (request.url === "/robots.txt") response.writeHead(404).end();
+    else response.writeHead(429, { "retry-after": "3600" }).end();
+  };
+  const url = "https://post-cooldown.example/search";
+  await expect(guardedFetch(url, { method: "POST" })).resolves.toMatchObject({ status: 429 });
+  const blocked = await guardedFetch(url).catch((error: unknown) => error);
+  expect(blocked).toBeInstanceOf(SourceThrottledError);
+  expect((blocked as SourceThrottledError).retryAfterMs).toBeGreaterThan(3_590_000);
+  expect(seen.filter(({ path }) => path === "/search")).toHaveLength(1);
 });

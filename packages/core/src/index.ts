@@ -1,6 +1,6 @@
 export * from "./auth/local-auth";
 export { embedOpenRouterPublicText, runOpenRouterReasoning } from "./ai/openrouter-routes";
-export { DiscoveryRequestError, discoveryRequestSchema, readDiscoveryRun, startDiscoveryRun } from "./agents/discovery";
+export { DiscoveryRequestError, discoveryRequestSchema, readDiscoveryRun, startDiscoveryRun, stopDiscoveryRun } from "./agents/discovery";
 export {
   PeopleSearchError, peopleSearchRequestSchema, readPeopleSearchRun, readPersonResearchPrefill, startPeopleSearch
 } from "./agents/people-search";

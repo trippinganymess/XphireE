@@ -11,6 +11,15 @@ export type { FetchResult } from "./network-transport.ts";
 
 export const MAX_REDIRECTS = 5;
 const REQUEST_TIMEOUT = 20_000;
+/** Total wall-clock delay a worker may spend retrying one throttled request. */
+const MAX_RETRY_DELAY_MS = 1_500;
+const MAX_THROTTLE_ATTEMPTS = 3;
+const BASE_BACKOFF_MS = 300;
+const JITTER_MS = 200;
+const DEFAULT_COOLDOWN_MS = 15_000;
+const CAPTCHA_COOLDOWN_MS = 5 * 60_000;
+const MAX_COOLDOWN_MS = 24 * 60 * 60_000;
+const throttleStatus = new Set([429, 503]);
 const ASHBY_API_ORIGIN = "https://api.ashbyhq.com";
 const BRAVE_API_ORIGIN = "https://api.search.brave.com";
 const ROBOTS_UNAVAILABLE = "Source robots policy is unavailable or denies access.";
@@ -22,6 +31,80 @@ const hostTiming = new WeakMap<Bottleneck, { last: number; next: number }>();
 type RobotsPolicy = ReturnType<typeof robotsParser> | null;
 const rulesCache = new Map<string, { expires: number; rules: Promise<RobotsPolicy> }>();
 type Scope = (url: URL) => void;
+
+export type ThrottleReason = "throttled" | "blocked";
+
+/**
+ * A safe, provider-agnostic signal that a host asked us to slow down. It deliberately omits
+ * response bodies, credentials and host names so it can be surfaced in worker notices.
+ */
+export class SourceThrottledError extends Error {
+  constructor(
+    readonly reason: ThrottleReason = "throttled",
+    readonly status?: number,
+    readonly retryAfterMs?: number
+  ) {
+    super(reason === "blocked" ? "Source is blocking automated requests." : "Source is temporarily rate limiting requests.");
+    this.name = "SourceThrottledError";
+  }
+}
+
+type Cooldown = { until: number; reason: ThrottleReason; status?: number };
+const cooldowns = new Map<string, Cooldown>();
+
+/** Retry-After is either delta-seconds or an HTTP date. Invalid values are ignored. */
+export function parseRetryAfter(value: string | null, now = Date.now()): number | undefined {
+  if (!value) return undefined;
+  const trimmed = value.trim();
+  if (/^\d+$/.test(trimmed)) return Math.min(Number(trimmed) * 1_000, 24 * 60 * 60_000);
+  const at = Date.parse(trimmed);
+  if (!Number.isFinite(at)) return undefined;
+  return Math.max(0, Math.min(at - now, 24 * 60 * 60_000));
+}
+
+function boundedCooldown(ms: number | undefined, fallback = DEFAULT_COOLDOWN_MS) {
+  if (ms === undefined || !Number.isFinite(ms) || ms <= 0) return fallback;
+  return Math.min(ms, MAX_COOLDOWN_MS);
+}
+
+function cooldownFor(hostname: string) {
+  const key = hostname.toLowerCase();
+  const entry = cooldowns.get(key);
+  if (!entry) return undefined;
+  if (entry.until <= Date.now()) {
+    cooldowns.delete(key);
+    return undefined;
+  }
+  return entry;
+}
+
+function throttleError(entry: Cooldown) {
+  return new SourceThrottledError(entry.reason, entry.status, Math.max(0, entry.until - Date.now()));
+}
+
+function recordCooldown(url: URL, status: number | undefined, retryAfterMs: number | undefined, reason: ThrottleReason = "throttled") {
+  const key = url.hostname.toLowerCase();
+  const until = Date.now() + boundedCooldown(retryAfterMs);
+  const current = cooldowns.get(key);
+  if (!current || current.until < until) {
+    if (!current && cooldowns.size >= 1024) cooldowns.delete(cooldowns.keys().next().value!);
+    cooldowns.set(key, { until, reason, status });
+  }
+}
+
+/**
+ * Remember that a host presented a CAPTCHA/block page. Discovery calls fail closed for the
+ * bounded cooldown; they never rotate identity, proxies or user agent to get around it.
+ */
+export function reportSourceBlocked(input: string, retryAfterMs = CAPTCHA_COOLDOWN_MS) {
+  let url: URL;
+  try {
+    url = new URL(input);
+  } catch {
+    return;
+  }
+  recordCooldown(url, undefined, retryAfterMs, "blocked");
+}
 
 const credentialName = /(?:key|token|secret|signature|credential|password|passwd|authorization|session|^auth$|^sig$|^code$)/i;
 function credentialQuery(url: URL) {
@@ -48,18 +131,39 @@ export function redirectTarget(base: URL, location: string): URL {
   }
 }
 
-async function paced(url: URL, options: FetchOptions, limit: number, crawlDelay: number, signal: AbortSignal) {
-  const host = hosts.key(url.hostname);
+async function paced(url: URL, options: FetchOptions, limit: number, crawlDelay: number,
+  signal: AbortSignal, retryThrottled = false) {
+  const host = hosts.key(url.hostname.toLowerCase());
   if (crawlDelay > REQUEST_TIMEOUT) throw new Error("Source crawl delay exceeds the request deadline.");
+  const blocked = cooldownFor(url.hostname);
+  if (blocked) throw throttleError(blocked);
   return untilAborted(host.schedule(async () => {
     signal.throwIfAborted();
+    // Re-check inside the per-host queue so concurrent callers cannot slip past a cooldown
+    // that an earlier request in the same host just established.
+    const queued = cooldownFor(url.hostname);
+    if (queued) throw throttleError(queued);
     const timing = hostTiming.get(host);
     const remaining = timing ? Math.max(timing.last + crawlDelay, timing.next) - Date.now() : 0;
     if (remaining > 0) await delay(remaining, undefined, { signal });
     signal.throwIfAborted();
-    const now = Date.now();
-    hostTiming.set(host, { last: now, next: now + crawlDelay });
-    return pinnedRequest(url, options, limit, signal);
+    for (let attempt = 0; ; attempt++) {
+      const now = Date.now();
+      hostTiming.set(host, { last: now, next: now + crawlDelay });
+      const result = await pinnedRequest(url, options, limit, signal);
+      if (!throttleStatus.has(result.status)) return result;
+      const retryAfter = parseRetryAfter(result.headers.get("retry-after"));
+      const canRetry = retryThrottled && attempt + 1 < MAX_THROTTLE_ATTEMPTS &&
+        (retryAfter === undefined || retryAfter <= MAX_RETRY_DELAY_MS);
+      if (!canRetry) {
+        recordCooldown(url, result.status, retryAfter);
+        return result;
+      }
+      const backoff = Math.min(BASE_BACKOFF_MS * 2 ** attempt, MAX_RETRY_DELAY_MS);
+      const wait = Math.max(crawlDelay, retryAfter ?? 0, backoff + Math.floor(Math.random() * JITTER_MS));
+      await delay(wait, undefined, { signal });
+      signal.throwIfAborted();
+    }
   }), signal);
 }
 
@@ -104,16 +208,17 @@ function robotsFor(url: URL, scope: Scope, signal: AbortSignal) {
   return untilAborted(rules, signal);
 }
 
-async function checkedHop(url: URL, options: FetchOptions, scope: Scope, signal: AbortSignal, allowUnavailablePolicy = false) {
+async function checkedHop(url: URL, options: FetchOptions, scope: Scope, signal: AbortSignal,
+  allowUnavailablePolicy = false, retryThrottled = true) {
   scope(url);
   const rules = await robotsFor(url, scope, signal);
   if (rules === null) {
     if (!allowUnavailablePolicy) throw new Error(ROBOTS_UNAVAILABLE);
-    return paced(url, options, MAX_BODY_BYTES, 0, signal);
+    return paced(url, options, MAX_BODY_BYTES, 0, signal, retryThrottled);
   }
   if (rules.isAllowed(url.href, USER_AGENT) !== true) throw new Error("Source path is disallowed by robots.txt.");
   const crawlDelay = (rules.getCrawlDelay(USER_AGENT) ?? 0) * 1000;
-  return paced(url, options, MAX_BODY_BYTES, crawlDelay, signal);
+  return paced(url, options, MAX_BODY_BYTES, crawlDelay, signal, retryThrottled);
 }
 
 /** Used by the browser's validating proxy. The browser receives redirects as redirects. */
@@ -124,7 +229,7 @@ export function guardedSourceHop(input: string, assertAllowed: Scope, signal: Ab
   }, AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT)]));
 }
 
-async function follow(input: string, options: FetchOptions, sourceOnly: boolean): Promise<FetchResult> {
+async function follow(input: string, options: FetchOptions, sourceOnly: boolean, retryThrottled: boolean): Promise<FetchResult> {
   const original = publicUrl(input);
   if (options.method !== undefined && options.method !== "GET" && options.method !== "POST") throw new Error("Unsupported source request method.");
   const serviceRequest = options.method === "POST" || options.body !== undefined || Object.keys(options.headers ?? {}).length > 0;
@@ -152,7 +257,8 @@ async function follow(input: string, options: FetchOptions, sourceOnly: boolean)
   const signal = AbortSignal.timeout(REQUEST_TIMEOUT);
   let url = original;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const result = await checkedHop(url, options, scope, signal, hop === 0 && (allowAshbyRobots401 || allowBraveRobots403));
+    const result = await checkedHop(url, options, scope, signal,
+      hop === 0 && (allowAshbyRobots401 || allowBraveRobots403), retryThrottled);
     const location = result.headers.get("location");
     if (!redirects.has(result.status) || !location) {
       const body = Buffer.from(result.body.buffer, result.body.byteOffset, result.body.byteLength);
@@ -173,10 +279,18 @@ async function follow(input: string, options: FetchOptions, sourceOnly: boolean)
   throw new Error("Source redirect limit exceeded.");
 }
 
-export function guardedFetch(url: string, options: FetchOptions = {}): Promise<FetchResult> {
-  return follow(url, options, false);
+export interface GuardedFetchPolicy {
+  /**
+   * Search APIs use POST for read-only queries. Callers can opt in explicitly; generic
+   * POSTs stay single-shot so a retry cannot duplicate a side effect.
+   */
+  retryThrottled?: boolean;
+}
+
+export function guardedFetch(url: string, options: FetchOptions = {}, policy: GuardedFetchPolicy = {}): Promise<FetchResult> {
+  return follow(url, options, false, policy.retryThrottled ?? (options.method ?? "GET") === "GET");
 }
 
 export function guardedPageFetch(url: string): Promise<FetchResult> {
-  return follow(url, {}, true);
+  return follow(url, {}, true, true);
 }

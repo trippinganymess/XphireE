@@ -50,10 +50,10 @@ export function ProviderHealthSection() {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="text-title-md text-ink">
-            Provider health
+            Status overview
           </h2>
           <p className="mt-1 max-w-2xl text-body-sm text-muted">
-            Configuration status for AI, ATS feeds, search, enrichment, and mail.
+            Live configuration status for AI, ATS feeds, search, enrichment, and mail.
           </p>
         </div>
         <Button

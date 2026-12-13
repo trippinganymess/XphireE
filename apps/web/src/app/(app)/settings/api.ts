@@ -132,7 +132,7 @@ export interface ProviderConfigFieldSummary {
 export interface ProviderConfigSummary {
   key: string;
   name: string;
-  category: "ai" | "search" | "ats";
+  category: "ai" | "search" | "ats" | "enrichment" | "mail";
   description: string;
   status: ProviderConfigStatus;
   saved: boolean;

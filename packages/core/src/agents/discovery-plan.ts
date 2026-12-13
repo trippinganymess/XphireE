@@ -9,16 +9,24 @@ export { boardSchema, publicPostingUrl };
 const urlInGoal = /https?:\/\/[^\s<>'"]+/gi;
 const stripPunctuation = (url: string) => url.replace(/[.,;:!?)\]]+$/, "");
 
+const effortSchema = z.enum(["low", "mid", "high", "xhigh", "persistent"]);
+const goalSchema = z.int().min(1).max(1000);
 export const discoveryRequestSchema = z.strictObject({
   query: z.string().trim().max(1500).refine((query) =>
     (query.match(urlInGoal) ?? []).every((url) => publicPostingUrl(stripPunctuation(url))),
   "Use public HTTP(S) source URLs without credentials."),
   targetProfileId: z.uuid().optional(),
+  effort: effortSchema.optional(),
+  goal: goalSchema.optional(),
   searchEngine: searchEngineSchema.optional(),
   board: boardSchema.optional(),
   source: z.literal("hacker_news").optional()
 }).refine(({ query, source }) => query.length > 0 || source === "hacker_news", {
   path: ["query"], message: "Enter a search query or source URL."
+}).refine(({ effort, goal }) => (effort === "persistent") === (goal !== undefined), {
+  path: ["goal"], message: "Set a job goal only for Persistent searches."
+}).refine(({ effort, board, source, query }) => !effort || (!board && !source && !query.match(urlInGoal)), {
+  path: ["effort"], message: "Effort applies to free-text web searches."
 });
 export type DiscoveryRequest = z.infer<typeof discoveryRequestSchema>;
 
@@ -41,6 +49,14 @@ export const criteriaSchema = z.object({
   profile: profileCriteria.nullable(),
   boards: z.array(boardSchema),
   searchWeb: z.boolean(),
+  effort: effortSchema.optional(),
+  jobGoal: goalSchema.optional(),
+  round: z.int().positive().optional(),
+  scanned: z.int().nonnegative().optional(),
+  previousCount: z.int().nonnegative().optional(),
+  emptyRounds: z.int().nonnegative().optional(),
+  recentUrls: z.array(z.string()).max(200).optional(),
+  stopped: z.boolean().optional(),
   searchEngine: searchEngineSchema.optional()
 });
 export type DiscoveryCriteria = z.infer<typeof criteriaSchema>;
@@ -59,7 +75,7 @@ export function createDiscoveryPlan(request: DiscoveryRequest, profile: ProfileC
   const hackerNews = request.source === "hacker_news";
   const criteria = criteriaSchema.parse({
     goal, profile, boards, searchWeb: !hackerNews && !request.board && urls.length === 0,
-    searchEngine: request.searchEngine
+    searchEngine: request.searchEngine, effort: request.effort, jobGoal: request.goal
   });
   const toScan = request.board ? [request.board] : urls.length || hackerNews ? [] : criteria.boards;
   const linkedSources = urls.filter((url): url is string => !!url).map(discoverySourceForUrl);
@@ -95,6 +111,25 @@ export function postingSearchQuery(query: string) {
   const focused = query.replace(/"[^"]*"|\bopen[\s-]*source\b/gi, (term) =>
     term.startsWith('"') ? term : '"open source"');
   return focused + ' "apply for this job"';
+}
+
+const budgets = {
+  low: { urls: 5, queries: 1 }, mid: { urls: 10, queries: 1 },
+  high: { urls: 25, queries: 3 }, xhigh: { urls: 50, queries: 5 },
+  persistent: { urls: 10, queries: 1 }
+};
+
+export function discoverySearchBatch(criteria: DiscoveryCriteria) {
+  const base = buildSearchQuery(criteria);
+  const effort = criteria.effort ?? "mid";
+  const budget = budgets[effort];
+  const variants = [...new Set([
+    postingSearchQuery(base), base + ' "apply now"', base + " site:job-boards.greenhouse.io",
+    base + " site:jobs.lever.co", base + " site:jobs.ashbyhq.com", base + ' "job description"',
+    base + " site:apply.workable.com", base
+  ])];
+  const start = effort === "persistent" ? ((criteria.round ?? 1) - 1) % variants.length : 0;
+  return { base, limit: budget.urls, queries: variants.slice(start, start + budget.queries) };
 }
 
 const goalFillers = new Set(("a an all any are as at be board boards browse by career careers check companies company current currently " +

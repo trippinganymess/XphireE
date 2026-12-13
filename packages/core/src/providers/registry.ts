@@ -1,4 +1,5 @@
 import type { AiProvider, AppConfig } from "../config";
+import type { ProviderCredentialKey } from "./credentials";
 import { isOpenRouterFreeModel } from "./openrouter-models";
 import { searchEngines, type SearchEngine } from "./search-engines";
 
@@ -59,7 +60,7 @@ export interface ProviderHealthOverride {
 }
 
 /** Repository-derived state keyed by adapter provider or AI tier. */
-export type ProviderHealthOverrides = Partial<Record<ProviderKey | AiProvider, ProviderHealthOverride>>;
+export type ProviderHealthOverrides = Partial<Record<ProviderKey | AiProvider | ProviderCredentialKey, ProviderHealthOverride>>;
 
 const statusDetail: Record<ProviderHealthStatus, string> = {
   Active: "Provider credentials are configured.",
