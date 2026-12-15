@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 
 export type ScoringWeights = TargetProfileInput["scoring_weights_json"];
 
-export const SCORING_WEIGHT_FIELDS = [
+const SCORING_WEIGHT_FIELDS = [
   {
     key: "role_fit",
     label: "Role & skill fit",
@@ -110,7 +110,7 @@ export function normalizeScoringWeights(
   };
 }
 
-export function scoringWeightsTotal(weights: ScoringWeights): number {
+function scoringWeightsTotal(weights: ScoringWeights): number {
   const total = SCORING_WEIGHT_FIELDS.reduce(
     (sum, field) => sum + roundWeight(weights[field.key]),
     0
@@ -163,7 +163,7 @@ function rebalanceWeights(weights: ScoringWeights): ScoringWeights {
   };
 }
 
-export function ScoringWeightBar({
+function ScoringWeightBar({
   weights,
   compact = false
 }: {

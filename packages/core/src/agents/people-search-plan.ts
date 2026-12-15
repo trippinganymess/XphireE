@@ -30,11 +30,10 @@ export const peopleSearchCriteriaSchema = z.strictObject({
 });
 export type PeopleSearchCriteria = z.infer<typeof peopleSearchCriteriaSchema>;
 
-export const peopleSearchSourceSchema = z.strictObject({
+const peopleSearchSourceSchema = z.strictObject({
   url: z.string().url().max(8192)
 });
 export const peopleSearchSourcesSchema = z.array(peopleSearchSourceSchema).max(12);
-export type PeopleSearchSource = z.infer<typeof peopleSearchSourceSchema>;
 
 export function peopleDepartment(opportunityTitle: string, focus?: string) {
   const words = new Set(([opportunityTitle, focus ?? ""].join(" ").toLowerCase().match(/[\p{L}\p{N}+#]+/gu) ?? []));

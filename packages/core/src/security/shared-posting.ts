@@ -4,14 +4,14 @@ import { z } from "zod";
 import { canonicalizeDomain, isSharedJobBoard } from "../domain/entity-resolution";
 import { publicSourceUrl } from "./ssrf";
 
-export type SharedPostingProvider = "greenhouse" | "lever" | "ashby" | "workable";
+type SharedPostingProvider = "greenhouse" | "lever" | "ashby" | "workable";
 
 /**
  * Only these bounded, provider-attested fields leave the quarantine. The title, location and
  * description remain untrusted source text and are still passed through `quarantineOpportunity`
  * by the caller before a candidate is produced.
  */
-export const sharedPostingExtractionSchema = z.strictObject({
+const sharedPostingExtractionSchema = z.strictObject({
   title: z.string().min(1).max(240),
   location: z.string().min(1).max(200).optional(),
   description: z.string().max(100_000),
@@ -21,7 +21,7 @@ export const sharedPostingExtractionSchema = z.strictObject({
   externalId: z.string().min(1).max(200).optional(),
   postedAt: z.iso.datetime({ offset: true }).optional()
 });
-export type SharedPostingExtraction = z.infer<typeof sharedPostingExtractionSchema>;
+type SharedPostingExtraction = z.infer<typeof sharedPostingExtractionSchema>;
 
 const maxHtml = 800_000;
 const idPattern = /^[a-zA-Z0-9._-]{1,200}$/;

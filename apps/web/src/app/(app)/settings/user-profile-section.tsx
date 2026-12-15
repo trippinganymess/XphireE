@@ -723,7 +723,6 @@ export function UserProfileSection({
                 <TagListField
                   id="profile-skills"
                   label="Skills"
-                  hint="Short skill names added as cancelable pills."
                   values={form.skills_json}
                   onChange={(skills_json) => updateForm({ skills_json })}
                   placeholder="TypeScript"

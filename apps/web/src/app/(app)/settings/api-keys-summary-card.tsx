@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { KeyRound } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -12,13 +11,14 @@ import {
 } from "./api";
 import { Alert } from "./form-fields";
 
-const CATEGORY_LABELS: Record<ProviderConfigSummary["category"], string> = {
-  ai: "AI",
-  search: "Search",
-  ats: "ATS",
-  enrichment: "Enrichment",
-  mail: "Email"
-};
+const SUMMARY_GROUPS = [
+  { category: "ai", label: "AI Models" },
+  { category: "search", label: "Search" },
+  { category: "ats", label: "ATS" }
+] as const satisfies ReadonlyArray<{
+  category: ProviderConfigSummary["category"];
+  label: string;
+}>;
 
 export function ApiKeysSummaryCard() {
   const [providers, setProviders] = useState<ProviderConfigSummary[] | null>(
@@ -103,20 +103,38 @@ export function ApiKeysSummaryCard() {
             to add provider credentials.
           </p>
         ) : (
-          <ul className="flex flex-wrap gap-2">
-            {savedProviders.map((provider) => (
-              <li
-                key={provider.key}
-                className="inline-flex items-center gap-2 rounded-full border border-hairline bg-canvas-soft py-1 pl-3 pr-2"
-              >
-                <span className="text-caption font-medium text-ink">
-                  {provider.name}
-                </span>
-                <Badge variant="active">Saved</Badge>
-                <Badge>{CATEGORY_LABELS[provider.category]}</Badge>
-              </li>
-            ))}
-          </ul>
+          <div className="flex flex-col divide-y divide-hairline-soft">
+            {SUMMARY_GROUPS.map((group) => {
+              const groupProviders = savedProviders.filter(
+                (provider) => provider.category === group.category
+              );
+              return (
+                <section
+                  key={group.category}
+                  className="flex min-w-0 flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:gap-6"
+                  aria-label={`${group.label} API keys`}
+                >
+                  <h3 className="shrink-0 text-caption-uppercase uppercase text-muted sm:w-28 sm:pt-1.5">
+                    {group.label}
+                  </h3>
+                  {groupProviders.length === 0 ? (
+                    <p className="text-caption text-muted-soft sm:pt-1">None saved</p>
+                  ) : (
+                    <ul className="flex flex-wrap gap-1.5">
+                      {groupProviders.map((provider) => (
+                        <li
+                          key={provider.key}
+                          className="inline-flex items-center rounded-full border border-hairline bg-canvas-soft px-3 py-1 text-caption font-medium text-ink"
+                        >
+                          {provider.name}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              );
+            })}
+          </div>
         )}
       </CardContent>
     </Card>

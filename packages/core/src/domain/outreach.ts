@@ -54,8 +54,6 @@ export class OutreachError extends Error {
   }
 }
 
-export { OutreachError as OutreachDraftError };
-
 export interface OpportunityDraftView {
   id: string;
   opportunityId: string;

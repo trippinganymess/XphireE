@@ -1,29 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type FormEvent,
-} from "react";
+import { type FormEvent } from "react";
 import { Compass, FileUp, Link2, RefreshCw, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Textarea } from "@/components/ui/input";
+import { asStringOrNull, importCount, readImportFields, useManualImport } from "@/lib/use-manual-import";
 import { DiscoverySearch } from "./discovery-search";
 import { OpportunityTable, type OpportunityListItem } from "./opportunity-table";
-
-interface ImportResult {
-  created: number;
-  updated: number;
-  unchanged: number;
-}
-
-type Feedback = { tone: "success" | "error"; message: string } | null;
-type ImportKind = "url" | "csv";
 
 const linkClassName =
   "inline-flex h-10 items-center gap-1.5 rounded-md border border-hairline-strong bg-surface-card px-[17px] text-button text-ink transition-colors hover:bg-canvas-soft";
@@ -37,199 +22,47 @@ const feedbackClassName = (tone: "success" | "error") =>
     ? "rounded-md border border-semantic-success/30 bg-semantic-success/10 px-3 py-2 text-caption text-semantic-success"
     : "rounded-md border border-semantic-error/30 bg-semantic-error/10 px-3 py-2 text-caption text-semantic-error";
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function readErrorMessage(payload: unknown, fallback: string): string {
-  if (isRecord(payload) && typeof payload.error === "string" && payload.error.trim() !== "") {
-    return payload.error;
-  }
-  return fallback;
-}
-
-async function readJson(response: Response): Promise<unknown> {
-  try {
-    return await response.json();
-  } catch {
-    return null;
-  }
-}
-
-function asStringOrNull(value: unknown): string | null {
-  return typeof value === "string" && value.trim() !== "" ? value : null;
-}
-
-function parseOpportunities(payload: unknown): OpportunityListItem[] {
-  if (!isRecord(payload) || !Array.isArray(payload.opportunities)) {
-    throw new Error("Unexpected response from the server while loading opportunities.");
-  }
-  return payload.opportunities
-    .filter((item): item is Record<string, unknown> => isRecord(item) && typeof item.id === "string")
-    .map((item) => ({
-      id: item.id as string,
-      title: asStringOrNull(item.title),
-      canonicalUrl: asStringOrNull(item.canonicalUrl),
-      source: asStringOrNull(item.source),
-      companyName: asStringOrNull(item.companyName),
-    }));
-}
-
-function parseImportResult(payload: unknown): ImportResult {
-  if (!isRecord(payload)) {
-    throw new Error("Unexpected response from the server after import.");
-  }
-  const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+function parseOpportunity(item: Record<string, unknown> & { id: string }): OpportunityListItem {
   return {
-    created: count(payload.created),
-    updated: count(payload.updated),
-    unchanged: count(payload.unchanged),
+    id: item.id,
+    title: asStringOrNull(item.title),
+    canonicalUrl: asStringOrNull(item.canonicalUrl),
+    source: asStringOrNull(item.source),
+    companyName: asStringOrNull(item.companyName),
   };
 }
 
-function describeResult(result: ImportResult): string {
-  return `Import complete: ${result.created} created, ${result.updated} updated, ${result.unchanged} unchanged.`;
-}
-
-async function postImport(body: Record<string, string>): Promise<ImportResult> {
-  const response = await fetch("/api/opportunities/import", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const payload = await readJson(response);
-  if (!response.ok) {
-    throw new Error(readErrorMessage(payload, `Import failed (${response.status}). Please try again.`));
-  }
-  return parseImportResult(payload);
+function describeImport(payload: Record<string, unknown>): string {
+  const { created, updated, unchanged } = payload;
+  return `Import complete: ${importCount(created)} created, ${importCount(updated)} updated, ${importCount(unchanged)} unchanged.`;
 }
 
 export default function DiscoverPage() {
-  const [opportunities, setOpportunities] = useState<OpportunityListItem[]>([]);
-  const [isLoadingList, setIsLoadingList] = useState(true);
-  const [listError, setListError] = useState<string | null>(null);
-
-  const [url, setUrl] = useState("");
-  const [title, setTitle] = useState("");
-  const [company, setCompany] = useState("");
-  const [domain, setDomain] = useState("");
-  const [urlFeedback, setUrlFeedback] = useState<Feedback>(null);
-
-  const [csvText, setCsvText] = useState("");
-  const [csvFileName, setCsvFileName] = useState<string | null>(null);
-  const [csvFeedback, setCsvFeedback] = useState<Feedback>(null);
-  const [csvFileInputKey, setCsvFileInputKey] = useState(0);
-
-  const [submittingKind, setSubmittingKind] = useState<ImportKind | null>(null);
-  const listRequestRef = useRef<AbortController | null>(null);
-
-  const refreshList = useCallback(async () => {
-    listRequestRef.current?.abort();
-    const controller = new AbortController();
-    listRequestRef.current = controller;
-    const { signal } = controller;
-    setIsLoadingList(true);
-    setListError(null);
-    try {
-      const response = await fetch("/api/opportunities", {
-        headers: { Accept: "application/json" },
-        cache: "no-store",
-        signal,
-      });
-      const payload = await readJson(response);
-      if (!response.ok) {
-        throw new Error(
-          readErrorMessage(payload, `Could not load opportunities (${response.status}).`),
-        );
-      }
-      if (!signal.aborted) setOpportunities(parseOpportunities(payload));
-    } catch (error) {
-      if (signal.aborted) return;
-      setListError(
-        error instanceof Error ? error.message : "Could not load opportunities. Please try again.",
-      );
-    } finally {
-      if (!signal.aborted) setIsLoadingList(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void refreshList();
-    return () => listRequestRef.current?.abort();
-  }, [refreshList]);
+  const {
+    items: opportunities, isLoadingList, listError, refreshList, submittingKind,
+    singleFeedback: urlFeedback, setSingleFeedback: setUrlFeedback, submitSingle,
+    csvFeedback, csvText, setCsvText, csvFileName, csvFileInputKey, handleCsvFileChange, handleCsvSubmit
+  } = useManualImport({
+    listUrl: "/api/opportunities",
+    importUrl: "/api/opportunities/import",
+    collection: "opportunities",
+    parseItem: parseOpportunity,
+    describeImport,
+    csvKind: "csv",
+    emptyCsvMessage: "Paste CSV text or choose a .csv file to import.",
+    cache: "no-store"
+  });
 
   async function handleUrlSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setUrlFeedback(null);
-    const trimmedUrl = url.trim();
-    if (trimmedUrl === "") {
+    const form = event.currentTarget;
+    const fields = readImportFields(form);
+    if (!fields.url) {
       setUrlFeedback({ tone: "error", message: "Enter an opportunity URL to import." });
       return;
     }
-    const body: Record<string, string> = { kind: "url", url: trimmedUrl };
-    if (title.trim() !== "") body.title = title.trim();
-    if (company.trim() !== "") body.company = company.trim();
-    if (domain.trim() !== "") body.domain = domain.trim();
-
-    setSubmittingKind("url");
-    try {
-      const result = await postImport(body);
-      setUrlFeedback({ tone: "success", message: describeResult(result) });
-      setUrl("");
-      setTitle("");
-      setCompany("");
-      setDomain("");
-      refreshList();
-    } catch (error) {
-      setUrlFeedback({
-        tone: "error",
-        message: error instanceof Error ? error.message : "Import failed. Please try again.",
-      });
-    } finally {
-      setSubmittingKind(null);
-    }
-  }
-
-  async function handleCsvFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    setCsvFeedback(null);
-    try {
-      setCsvText(await file.text());
-      setCsvFileName(file.name);
-    } catch {
-      setCsvFileName(null);
-      setCsvFeedback({ tone: "error", message: "Could not read that file. Paste the CSV text instead." });
-    }
-  }
-
-  async function handleCsvSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setCsvFeedback(null);
-    if (csvText.trim() === "") {
-      setCsvFeedback({
-        tone: "error",
-        message: "Paste CSV text or choose a .csv file to import.",
-      });
-      return;
-    }
-
-    setSubmittingKind("csv");
-    try {
-      const result = await postImport({ kind: "csv", csvText });
-      setCsvFeedback({ tone: "success", message: describeResult(result) });
-      setCsvText("");
-      setCsvFileName(null);
-      setCsvFileInputKey((key) => key + 1);
-      refreshList();
-    } catch (error) {
-      setCsvFeedback({
-        tone: "error",
-        message: error instanceof Error ? error.message : "Import failed. Please try again.",
-      });
-    } finally {
-      setSubmittingKind(null);
-    }
+    await submitSingle(form, { ...fields, kind: "url" });
   }
 
   const isSubmitting = submittingKind !== null;
@@ -268,7 +101,7 @@ export default function DiscoverPage() {
               onSubmit={handleUrlSubmit}
               noValidate
               aria-labelledby="url-import-heading"
-              aria-busy={submittingKind === "url"}
+              aria-busy={submittingKind === "single"}
               className="flex flex-col gap-4"
             >
               <div className="flex flex-col gap-1.5">
@@ -284,9 +117,7 @@ export default function DiscoverPage() {
                   autoComplete="off"
                   spellCheck={false}
                   required
-                  disabled={submittingKind === "url"}
-                  value={url}
-                  onChange={(event) => setUrl(event.target.value)}
+                  disabled={submittingKind === "single"}
                   placeholder="https://company.example/jobs/senior-designer"
                   aria-describedby="opp-url-hint"
                 />
@@ -305,9 +136,7 @@ export default function DiscoverPage() {
                     name="title"
                     type="text"
                     autoComplete="off"
-                    disabled={submittingKind === "url"}
-                    value={title}
-                    onChange={(event) => setTitle(event.target.value)}
+                    disabled={submittingKind === "single"}
                     placeholder="Senior Designer"
                   />
                 </div>
@@ -320,9 +149,7 @@ export default function DiscoverPage() {
                     name="company"
                     type="text"
                     autoComplete="organization"
-                    disabled={submittingKind === "url"}
-                    value={company}
-                    onChange={(event) => setCompany(event.target.value)}
+                    disabled={submittingKind === "single"}
                     placeholder="Acme"
                   />
                 </div>
@@ -339,9 +166,7 @@ export default function DiscoverPage() {
                   inputMode="url"
                   autoCapitalize="none"
                   spellCheck={false}
-                  value={domain}
-                  onChange={(event) => setDomain(event.target.value)}
-                  disabled={submittingKind === "url"}
+                  disabled={submittingKind === "single"}
                   aria-describedby="opp-domain-hint"
                 />
                 <p id="opp-domain-hint" className={hintClassName}>
@@ -360,7 +185,7 @@ export default function DiscoverPage() {
 
               <div>
                 <Button type="submit" disabled={isSubmitting}>
-                  {submittingKind === "url" ? "Importing…" : "Import URL"}
+                  {submittingKind === "single" ? "Importing…" : "Import URL"}
                 </Button>
               </div>
             </form>

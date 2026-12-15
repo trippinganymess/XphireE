@@ -38,7 +38,7 @@ const socialProfileSchema = z.strictObject({
   value: z.string().regex(/^(?:linkedin\.com\/in\/|github\.com\/|x\.com\/)[a-z0-9_.-]+$/i)
 });
 
-export const extractedPersonSchema = z.strictObject({
+const extractedPersonSchema = z.strictObject({
   fullName: z.string().min(2).max(120),
   title: z.string().min(1).max(160).nullable(),
   location: z.string().min(1).max(160).nullable(),
@@ -47,7 +47,7 @@ export const extractedPersonSchema = z.strictObject({
   relevance: z.number().min(0).max(1)
 });
 export type ExtractedPerson = z.infer<typeof extractedPersonSchema>;
-export const extractedPeopleSchema = z.array(extractedPersonSchema).max(30);
+const extractedPeopleSchema = z.array(extractedPersonSchema).max(30);
 
 // The model can select labels from this document. It cannot supply text, an identity, a URL, or an action.
 export const selectionSchema = z.strictObject({
@@ -55,7 +55,7 @@ export const selectionSchema = z.strictObject({
   locationIndex: z.int().nonnegative().nullable()
 });
 
-export const extractedOpportunitySchema = z.strictObject({
+const extractedOpportunitySchema = z.strictObject({
   title: z.string().min(1).max(240),
   location: z.string().min(1).max(200).optional(),
   summary: z.string().min(1).max(750)
@@ -419,7 +419,7 @@ export function quarantineJobPostingLd(
     .slice(0, limit);
 }
 
-export const pageLinkSchema = z.strictObject({
+const pageLinkSchema = z.strictObject({
   url: z.string().min(1).max(4096),
   label: z.string().min(1).max(160).optional()
 });
@@ -797,9 +797,4 @@ export function quarantinePeople(
   return extractedPeopleSchema.parse(people.slice(0, context.limit ?? 20));
 }
 
-export {
-  quarantineSharedPosting,
-  sharedPostingExtractionSchema,
-  type SharedPostingExtraction,
-  type SharedPostingProvider
-} from "./shared-posting";
+export { quarantineSharedPosting } from "./shared-posting";

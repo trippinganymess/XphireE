@@ -1,4 +1,5 @@
 import type {
+  ProviderConfigSummary,
   TargetProfileInput,
   UserProfileInput
 } from "@opportunity-os/core";
@@ -111,34 +112,7 @@ export function fetchProviderHealth(): Promise<{
   return requestJson("/api/providers/health");
 }
 
-export type ProviderConfigStatus =
-  | "Saved"
-  | "Docker"
-  | "Environment"
-  | "Partial"
-  | "Missing"
-  | "Error";
-
-export interface ProviderConfigFieldSummary {
-  key: string;
-  label: string;
-  kind: "secret" | "url" | "text";
-  hint?: string;
-  saved: boolean;
-  configured: boolean;
-  source: "workspace" | "environment" | "none";
-}
-
-export interface ProviderConfigSummary {
-  key: string;
-  name: string;
-  category: "ai" | "search" | "ats" | "enrichment" | "mail";
-  description: string;
-  status: ProviderConfigStatus;
-  saved: boolean;
-  fields: ProviderConfigFieldSummary[];
-  error?: string;
-}
+export type { ProviderConfigSummary };
 
 export function fetchProviderConfig(): Promise<{
   providers: ProviderConfigSummary[];

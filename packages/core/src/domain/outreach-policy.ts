@@ -7,12 +7,12 @@ import {
 import { z } from "zod";
 import { isGenericEmail } from "./research";
 
-export const SUBJECT_MIN_WORDS = 2;
-export const SUBJECT_MAX_WORDS = 6;
-export const BODY_MIN_WORDS = 60;
-export const BODY_MAX_WORDS = 130;
-export const MAX_HOOKS = 2;
-export const MIN_HOOK_CONFIDENCE = 0.5;
+const SUBJECT_MIN_WORDS = 2;
+const SUBJECT_MAX_WORDS = 6;
+const BODY_MIN_WORDS = 60;
+const BODY_MAX_WORDS = 130;
+const MAX_HOOKS = 2;
+const MIN_HOOK_CONFIDENCE = 0.5;
 export const OUTREACH_DRAFT_SCHEMA_VERSION = "outreach-draft-v1";
 
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -64,7 +64,7 @@ const deliveryMetadataSchema = z.object({
   delivered_at: z.iso.datetime({ offset: true })
 });
 
-export const outreachDraftMetadataSchema = z.object({
+const outreachDraftMetadataSchema = z.object({
   schema_version: z.literal(OUTREACH_DRAFT_SCHEMA_VERSION),
   recipient_email: z.email(),
   recipient_domain: z.string().min(1),
@@ -88,13 +88,13 @@ export const outreachDraftMetadataSchema = z.object({
 });
 export type OutreachDraftMetadata = z.infer<typeof outreachDraftMetadataSchema>;
 
-export const groundedHookSchema = z.object({
+const groundedHookSchema = z.object({
   hook: z.string().min(1),
   safety_note: z.string(),
   fact: dossierFactSchema
 });
 
-export interface QaChecks {
+interface QaChecks {
   subject_word_count: boolean;
   body_word_count: boolean;
   hooks_present: boolean;
@@ -179,12 +179,12 @@ export interface EvaluateDraftQaInput {
   now?: Date;
 }
 
-export function wordCount(value: string): number {
+function wordCount(value: string): number {
   const text = value.trim();
   return text ? text.split(/\s+/u).length : 0;
 }
 
-export function normalizeWhitespace(value: string): string {
+function normalizeWhitespace(value: string): string {
   return value.replace(/\s+/gu, " ").trim();
 }
 
@@ -204,11 +204,11 @@ export function isGenericEmailAddress(value: string): boolean {
   return isGenericEmail(value);
 }
 
-export function isSensitiveText(value: string): boolean {
+function isSensitiveText(value: string): boolean {
   return sensitiveClaimPattern.test(value);
 }
 
-export function mentionsDoNotMention(value: string, dossier: PersonDossier): boolean {
+function mentionsDoNotMention(value: string, dossier: PersonDossier): boolean {
   const normalized = normalizeWhitespace(value).toLowerCase();
   return dossier.do_not_mention.some(({ topic }) => {
     const normalizedTopic = normalizeWhitespace(topic).toLowerCase();
@@ -337,7 +337,7 @@ export function selectActiveHooks(
   return { hooks, blockers };
 }
 
-export function groundedClaim(
+function groundedClaim(
   fact: DossierFact,
   evidence: EvidenceRecord
 ): DossierFact | null {

@@ -30,7 +30,7 @@ type Run = typeof peopleSearchRuns.$inferSelect;
 type Dispatch = (id: string, attempt: number) => Promise<unknown>;
 type DeliveryClaim = { id: string; attempt: number };
 
-export interface PeopleSearchResultView {
+interface PeopleSearchResultView {
   personId: string;
   fullName: string;
   title: string | null;

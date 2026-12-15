@@ -15,10 +15,8 @@ const nextConfig: NextConfig = {
   serverExternalPackages: [
     "pg",
     "playwright",
-    "crawlee",
     "jsdom",
-    "unpdf",
-    "mailparser"
+    "unpdf"
   ]
 };
 

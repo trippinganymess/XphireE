@@ -5,7 +5,7 @@ import { monitorOpportunityWatches } from "./workflows/watchlist.ts";
 
 export { inngest };
 
-export const healthPingFn = inngest.createFunction(
+const healthPingFn = inngest.createFunction(
   {
     id: "system-health-ping",
     triggers: [{ event: "opportunity-os/health.ping" }]

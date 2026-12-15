@@ -1,17 +1,11 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type FormEvent,
-} from "react";
+import { useState, type FormEvent } from "react";
 import { FileUp, Link2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Textarea } from "@/components/ui/input";
+import { asStringOrNull, importCount, readImportFields, useManualImport } from "@/lib/use-manual-import";
 
 interface LinkedInContact {
   id: string;
@@ -19,14 +13,6 @@ interface LinkedInContact {
   title: string | null;
   linkedinUrl: string | null;
 }
-
-interface ImportResult {
-  imported: number;
-  skipped: number;
-}
-
-type Feedback = { tone: "success" | "error"; message: string } | null;
-type ImportKind = "profile" | "connections_csv";
 
 interface ProfileFieldErrors {
   url?: string;
@@ -44,58 +30,18 @@ const feedbackClassName = (tone: "success" | "error") =>
     ? "rounded-md border border-semantic-success/30 bg-semantic-success/10 px-3 py-2 text-caption text-semantic-success"
     : "rounded-md border border-semantic-error/30 bg-semantic-error/10 px-3 py-2 text-caption text-semantic-error";
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
+function parseContact(item: Record<string, unknown> & { id: string }): LinkedInContact {
+  return {
+    id: item.id,
+    fullName: asStringOrNull(item.fullName),
+    title: asStringOrNull(item.title),
+    linkedinUrl: asStringOrNull(item.linkedinUrl),
+  };
 }
 
-function readErrorMessage(payload: unknown, fallback: string): string {
-  if (
-    isRecord(payload) &&
-    typeof payload.error === "string" &&
-    payload.error.trim() !== ""
-  ) {
-    return payload.error;
-  }
-  return fallback;
-}
-
-async function readJson(response: Response): Promise<unknown> {
-  try {
-    return await response.json();
-  } catch {
-    return null;
-  }
-}
-
-function asStringOrNull(value: unknown): string | null {
-  return typeof value === "string" && value.trim() !== "" ? value : null;
-}
-
-function parseContacts(payload: unknown): LinkedInContact[] {
-  if (!isRecord(payload) || !Array.isArray(payload.contacts)) {
-    throw new Error("Unexpected response from the server while loading contacts.");
-  }
-  return payload.contacts
-    .filter((item): item is Record<string, unknown> => isRecord(item) && typeof item.id === "string")
-    .map((item) => ({
-      id: item.id as string,
-      fullName: asStringOrNull(item.fullName),
-      title: asStringOrNull(item.title),
-      linkedinUrl: asStringOrNull(item.linkedinUrl),
-    }));
-}
-
-function parseImportResult(payload: unknown): ImportResult {
-  if (!isRecord(payload)) {
-    throw new Error("Unexpected response from the server after import.");
-  }
-  const count = (value: unknown) =>
-    typeof value === "number" && Number.isFinite(value) ? value : 0;
-  return { imported: count(payload.imported), skipped: count(payload.skipped) };
-}
-
-function describeResult(result: ImportResult): string {
-  return `Import complete: ${result.imported} imported, ${result.skipped} skipped.`;
+function describeImport(payload: Record<string, unknown>): string {
+  const { imported, skipped } = payload;
+  return `Import complete: ${importCount(imported)} imported, ${importCount(skipped)} skipped.`;
 }
 
 function safeHttpUrl(value: string | null): string | null {
@@ -108,88 +54,21 @@ function safeHttpUrl(value: string | null): string | null {
   }
 }
 
-function isValidProfileUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
-async function postImport(body: Record<string, string>): Promise<ImportResult> {
-  const response = await fetch("/api/contacts/linkedin", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const payload = await readJson(response);
-  if (!response.ok) {
-    throw new Error(
-      readErrorMessage(payload, `Import failed (${response.status}). Please try again.`),
-    );
-  }
-  return parseImportResult(payload);
-}
-
 export function LinkedInIntakeSection() {
-  const [contacts, setContacts] = useState<LinkedInContact[]>([]);
-  const [isLoadingList, setIsLoadingList] = useState(true);
-  const [listError, setListError] = useState<string | null>(null);
+  const {
+    items: contacts, isLoadingList, listError, refreshList, submittingKind,
+    singleFeedback: profileFeedback, setSingleFeedback: setProfileFeedback, submitSingle,
+    csvFeedback, csvText, setCsvText, csvFileName, csvFileInputKey, handleCsvFileChange, handleCsvSubmit
+  } = useManualImport({
+    listUrl: "/api/contacts/linkedin",
+    collection: "contacts",
+    parseItem: parseContact,
+    describeImport,
+    csvKind: "connections_csv",
+    emptyCsvMessage: "Paste your Connections.csv text or choose the file to import."
+  });
 
-  const [profileUrl, setProfileUrl] = useState("");
-  const [fullName, setFullName] = useState("");
-  const [title, setTitle] = useState("");
-  const [notes, setNotes] = useState("");
   const [profileFieldErrors, setProfileFieldErrors] = useState<ProfileFieldErrors>({});
-  const [profileFeedback, setProfileFeedback] = useState<Feedback>(null);
-
-  const [csvText, setCsvText] = useState("");
-  const [csvFileName, setCsvFileName] = useState<string | null>(null);
-  const [csvFeedback, setCsvFeedback] = useState<Feedback>(null);
-  const [csvFileInputKey, setCsvFileInputKey] = useState(0);
-
-  const [submittingKind, setSubmittingKind] = useState<ImportKind | null>(null);
-  const listRequestRef = useRef<AbortController | null>(null);
-
-  const loadContacts = useCallback(async (signal?: AbortSignal) => {
-    setIsLoadingList(true);
-    setListError(null);
-    try {
-      const response = await fetch("/api/contacts/linkedin", {
-        headers: { Accept: "application/json" },
-        signal,
-      });
-      const payload = await readJson(response);
-      if (!response.ok) {
-        throw new Error(
-          readErrorMessage(payload, `Could not load contacts (${response.status}).`),
-        );
-      }
-      setContacts(parseContacts(payload));
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      setListError(
-        error instanceof Error ? error.message : "Could not load contacts. Please try again.",
-      );
-    } finally {
-      if (!signal?.aborted) setIsLoadingList(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    listRequestRef.current = controller;
-    void loadContacts(controller.signal);
-    return () => controller.abort();
-  }, [loadContacts]);
-
-  function refreshList() {
-    listRequestRef.current?.abort();
-    const controller = new AbortController();
-    listRequestRef.current = controller;
-    void loadContacts(controller.signal);
-  }
 
   function clearProfileFieldError(field: keyof ProfileFieldErrors) {
     setProfileFieldErrors((current) => {
@@ -204,95 +83,27 @@ export function LinkedInIntakeSection() {
     event.preventDefault();
     setProfileFeedback(null);
 
+    const form = event.currentTarget;
+    const fields = readImportFields(form);
     const errors: ProfileFieldErrors = {};
-    const trimmedUrl = profileUrl.trim();
-    if (trimmedUrl === "") {
+    if (!fields.url) {
       errors.url = "Enter a LinkedIn profile URL.";
-    } else if (!isValidProfileUrl(trimmedUrl)) {
+    } else if (!safeHttpUrl(fields.url)) {
       errors.url =
         "Enter a valid profile URL, for example https://www.linkedin.com/in/jane-doe.";
     }
-    if (fullName.trim() === "") {
+    if (!fields.fullName) {
       errors.fullName = "Full name is required.";
     }
     setProfileFieldErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
-    const body: Record<string, string> = {
-      kind: "profile",
-      url: trimmedUrl,
-      fullName: fullName.trim(),
-    };
-    if (title.trim() !== "") body.title = title.trim();
-    if (notes.trim() !== "") body.text = notes.trim();
-
-    setSubmittingKind("profile");
-    try {
-      const result = await postImport(body);
-      setProfileFeedback({ tone: "success", message: describeResult(result) });
-      setProfileUrl("");
-      setFullName("");
-      setTitle("");
-      setNotes("");
-      refreshList();
-    } catch (error) {
-      setProfileFeedback({
-        tone: "error",
-        message: error instanceof Error ? error.message : "Import failed. Please try again.",
-      });
-    } finally {
-      setSubmittingKind(null);
-    }
-  }
-
-  async function handleCsvFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    setCsvFeedback(null);
-    try {
-      setCsvText(await file.text());
-      setCsvFileName(file.name);
-    } catch {
-      setCsvFileName(null);
-      setCsvFeedback({
-        tone: "error",
-        message: "Could not read that file. Paste the CSV text instead.",
-      });
-    }
-  }
-
-  async function handleCsvSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setCsvFeedback(null);
-    if (csvText.trim() === "") {
-      setCsvFeedback({
-        tone: "error",
-        message: "Paste your Connections.csv text or choose the file to import.",
-      });
-      return;
-    }
-
-    setSubmittingKind("connections_csv");
-    try {
-      const result = await postImport({ kind: "connections_csv", csvText });
-      setCsvFeedback({ tone: "success", message: describeResult(result) });
-      setCsvText("");
-      setCsvFileName(null);
-      setCsvFileInputKey((key) => key + 1);
-      refreshList();
-    } catch (error) {
-      setCsvFeedback({
-        tone: "error",
-        message: error instanceof Error ? error.message : "Import failed. Please try again.",
-      });
-    } finally {
-      setSubmittingKind(null);
-    }
+    await submitSingle(form, { ...fields, kind: "profile" });
   }
 
   const isSubmitting = submittingKind !== null;
-  const profileBusy = submittingKind === "profile";
-  const csvBusy = submittingKind === "connections_csv";
+  const profileBusy = submittingKind === "single";
+  const csvBusy = submittingKind === "csv";
 
   return (
     <section aria-labelledby="linkedin-intake-heading" className="flex flex-col gap-4">
@@ -342,11 +153,7 @@ export function LinkedInIntakeSection() {
                   spellCheck={false}
                   required
                   disabled={profileBusy}
-                  value={profileUrl}
-                  onChange={(event) => {
-                    setProfileUrl(event.target.value);
-                    clearProfileFieldError("url");
-                  }}
+                  onChange={() => clearProfileFieldError("url")}
                   placeholder="https://www.linkedin.com/in/jane-doe"
                   aria-invalid={profileFieldErrors.url !== undefined}
                   aria-describedby="linkedin-profile-url-hint linkedin-profile-url-error"
@@ -378,11 +185,7 @@ export function LinkedInIntakeSection() {
                     autoComplete="name"
                     required
                     disabled={profileBusy}
-                    value={fullName}
-                    onChange={(event) => {
-                      setFullName(event.target.value);
-                      clearProfileFieldError("fullName");
-                    }}
+                    onChange={() => clearProfileFieldError("fullName")}
                     placeholder="Jane Doe"
                     aria-invalid={profileFieldErrors.fullName !== undefined}
                     aria-describedby="linkedin-full-name-error"
@@ -406,8 +209,6 @@ export function LinkedInIntakeSection() {
                     type="text"
                     autoComplete="organization-title"
                     disabled={profileBusy}
-                    value={title}
-                    onChange={(event) => setTitle(event.target.value)}
                     placeholder="Head of Product"
                   />
                 </div>
@@ -424,8 +225,6 @@ export function LinkedInIntakeSection() {
                   id="linkedin-notes"
                   name="text"
                   disabled={profileBusy}
-                  value={notes}
-                  onChange={(event) => setNotes(event.target.value)}
                   placeholder="How you know them, context from a conversation…"
                   rows={3}
                 />

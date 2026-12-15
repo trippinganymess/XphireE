@@ -17,12 +17,8 @@
   "dependencies": {
     "@opportunity-os/core": "workspace:*",
     "@opportunity-os/db": "workspace:*",
-    "bottleneck": "^2.19.5",
-    "crawlee": "^3.13.0",
     "inngest": "^4.27.0",
-    "ipaddr.js": "^2.2.0",
     "playwright": "^1.52.0",
-    "robots-parser": "^3.0.1",
     "zod": "^4.1.8"
   },
   "devDependencies": {

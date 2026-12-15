@@ -92,7 +92,7 @@ export function discoverySourceForUrl(url: string): DiscoverySource {
   return id === undefined ? { kind: "page", url } : { kind: "hacker_news", id };
 }
 
-export function buildSearchQuery({ goal, profile }: DiscoveryCriteria): string {
+function buildSearchQuery({ goal, profile }: DiscoveryCriteria): string {
   if (!profile) return goal;
   const alternatives = (items: string[]) => items.map((item) => '"' + item + '"').join(" OR ");
   return [
@@ -106,7 +106,7 @@ export function buildSearchQuery({ goal, profile }: DiscoveryCriteria): string {
 const openSource = /\bopen[\s-]*source\b/i;
 const openSourceSpellings = ["open source", "open-source", "opensource"];
 
-export function postingSearchQuery(query: string) {
+function postingSearchQuery(query: string) {
   if (/\bapply (?:now|for this job)\b/i.test(query)) return query;
   const focused = query.replace(/"[^"]*"|\bopen[\s-]*source\b/gi, (term) =>
     term.startsWith('"') ? term : '"open source"');

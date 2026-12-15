@@ -12,24 +12,23 @@ import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-type TextFieldProps = InputHTMLAttributes<HTMLInputElement> & {
+interface FieldProps {
   id: string;
   label: string;
   hint?: ReactNode;
   error?: string | null;
   labelAction?: ReactNode;
-};
+  className?: string;
+  required?: boolean;
+}
 
-export function TextField({
-  id,
-  label,
-  hint,
-  error,
-  labelAction,
-  className,
-  required,
-  ...props
-}: TextFieldProps) {
+type FieldControlProps = Pick<InputHTMLAttributes<HTMLInputElement>,
+  "className" | "aria-invalid" | "aria-describedby">;
+
+function renderField(
+  { id, label, hint, error, labelAction, className, required }: FieldProps,
+  renderControl: (props: FieldControlProps) => ReactNode
+) {
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
@@ -47,17 +46,14 @@ export function TextField({
         </label>
         {labelAction}
       </div>
-      <Input
-        id={id}
-        required={required}
-        className={cn(
+      {renderControl({
+        className: cn(
           error && "border-semantic-error focus-visible:border-semantic-error focus-visible:ring-semantic-error/25",
           className
-        )}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy}
-        {...props}
-      />
+        ),
+        "aria-invalid": error ? true : undefined,
+        "aria-describedby": describedBy
+      })}
       {hint ? (
         <p id={hintId} className="text-caption leading-relaxed text-muted">
           {hint}
@@ -72,63 +68,21 @@ export function TextField({
   );
 }
 
-type TextareaFieldProps = TextareaHTMLAttributes<HTMLTextAreaElement> & {
-  id: string;
-  label: string;
-  hint?: ReactNode;
-  error?: string | null;
-  labelAction?: ReactNode;
-};
+export function TextField({
+  label, hint, error, labelAction, className, ...props
+}: InputHTMLAttributes<HTMLInputElement> & FieldProps) {
+  return renderField(
+    { id: props.id, required: props.required, label, hint, error, labelAction, className },
+    (controlProps) => <Input {...controlProps} {...props} />
+  );
+}
 
 export function TextareaField({
-  id,
-  label,
-  hint,
-  error,
-  labelAction,
-  className,
-  required,
-  ...props
-}: TextareaFieldProps) {
-  const hintId = hint ? `${id}-hint` : undefined;
-  const errorId = error ? `${id}-error` : undefined;
-  const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
-
-  return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-center justify-between gap-2">
-        <label htmlFor={id} className="text-caption font-medium text-ink">
-          {label}
-          {required ? (
-            <span className="ml-0.5 text-semantic-error" aria-hidden>
-              *
-            </span>
-          ) : null}
-        </label>
-        {labelAction}
-      </div>
-      <Textarea
-        id={id}
-        required={required}
-        className={cn(
-          error && "border-semantic-error focus-visible:border-semantic-error focus-visible:ring-semantic-error/25",
-          className
-        )}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy}
-        {...props}
-      />
-      {hint ? (
-        <p id={hintId} className="text-caption leading-relaxed text-muted">
-          {hint}
-        </p>
-      ) : null}
-      {error ? (
-        <p id={errorId} role="alert" className="text-caption font-medium text-semantic-error">
-          {error}
-        </p>
-      ) : null}
-    </div>
+  label, hint, error, labelAction, className, ...props
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & FieldProps) {
+  return renderField(
+    { id: props.id, required: props.required, label, hint, error, labelAction, className },
+    (controlProps) => <Textarea {...controlProps} {...props} />
   );
 }
 
