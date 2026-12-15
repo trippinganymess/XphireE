@@ -2,8 +2,6 @@
 
 # TheBestNetworking
 
-Created in [T3 Code](https://t3.codes).
-
 ## Run locally
 
 Install with `pnpm install`. Copy `.env.example` to `.env` and set the local login password, auth secret, and encryption key. Start PostgreSQL with `docker compose up -d`, apply migrations with `pnpm db:migrate`, and optionally load demo opportunities with `pnpm db:seed`. Run `pnpm dev` to start the web app and Inngest. Sign in at [localhost:3000](http://localhost:3000) with the configured local owner account.
