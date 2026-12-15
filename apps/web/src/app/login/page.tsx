@@ -4,7 +4,6 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { ShieldCheck } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -56,10 +55,7 @@ export default function LoginPage() {
 
         <Card>
           <CardHeader className="gap-2">
-            <div className="flex items-center justify-between gap-2">
-              <CardTitle>Sign in</CardTitle>
-              <Badge>Local workspace</Badge>
-            </div>
+            <CardTitle>Sign in</CardTitle>
             <p className="text-caption text-muted">
               Uses the server-configured{" "}
               <code className="rounded-xs border border-hairline bg-canvas-soft px-1.5 py-0.5 font-mono text-code text-ink">AUTH_LOCAL_EMAIL</code>{" "}

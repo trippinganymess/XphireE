@@ -149,7 +149,7 @@ export function AppShell({
         <div className="border-t border-hairline px-4 py-3.5 text-caption text-muted">
           <div className="flex items-center justify-between gap-2">
             <span className="truncate font-mono text-code text-body">
-              {userEmail ?? "Local Workspace"}
+              {userEmail ?? "Workspace"}
             </span>
             <button
               type="button"

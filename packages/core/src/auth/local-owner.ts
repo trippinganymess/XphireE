@@ -19,7 +19,7 @@ export async function authenticateLocalOwner(email: string, password: string) {
     const workspace = await db.query.workspaces.findFirst({
       where: (table, { eq }) => eq(table.slug, slug)
     });
-    if (!workspace) throw new Error("Local workspace could not be initialized");
+    if (!workspace) throw new Error("Workspace could not be initialized");
 
     await db.insert(users).values({ email: ownerEmail, workspaceId: workspace.id }).onConflictDoNothing();
     const owner = await db.query.users.findFirst({
