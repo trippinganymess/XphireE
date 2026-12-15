@@ -21,8 +21,8 @@ RUN pnpm build
 
 ENV NODE_ENV=production
 ENV HOSTNAME=0.0.0.0
-ENV PORT=3000
+ENV AUTH_TRUST_HOST=true
 
 EXPOSE 3000
 
-CMD ["pnpm", "--filter", "@opportunity-os/web", "exec", "next", "start", "-H", "0.0.0.0", "-p", "3000"]
+CMD ["sh", "-c", "exec ./apps/web/node_modules/.bin/next start apps/web -H 0.0.0.0 -p \"${PORT:-3000}\""]
