@@ -1,0 +1,14 @@
+node_modules
+.next
+.inngest
+.env
+.env.*
+!.env.example
+data
+.git
+.gitignore
+playwright-report
+test-results
+coverage
+*.tsbuildinfo
+.DS_Store
